@@ -22,13 +22,13 @@
     "start:prod": "bun run --filter '@bot-whatsapp/whatsapp-bot' start:prod"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.4",
-    "@types/node": "^26.6.6",
-    "oxfmt": "^0.78.0",
-    "oxlint": "^1.93.0",
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.11",
+    "oxfmt": "^0.80.0",
+    "oxlint": "^1.95.0",
     "shx": "^0.4.0",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "canvas": "^3.2.3"
