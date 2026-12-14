@@ -11,7 +11,7 @@ import {
   extractMediaType,
   toDate,
 } from "./message-content";
-import { memberPhoneJid } from "./group-members";
+import { phoneJid } from "./group-members";
 import { normalizePhoneNumber, preferPhoneNumberJid } from "./message-mapping";
 import type { MessageStore } from "./message-store";
 import type { BaileysSocket, MessagesUpsertEvent } from "./socket-types";
@@ -107,9 +107,9 @@ export class BaileysReceiver {
       }
     }
 
-    const userId = (jid: string): string =>
+    const userId = async (jid: string): Promise<string> =>
       normalizePhoneNumber(
-        memberPhoneJid(members, jid) ?? preferPhoneNumberJid(jid, raw.key)
+        await phoneJid(this.socket, members, preferPhoneNumberJid(jid, raw.key))
       );
     const context = extractContextInfo(raw.message);
     const mediaType = extractMediaType(raw.message);
@@ -117,7 +117,7 @@ export class BaileysReceiver {
     return {
       id: raw.key.id ?? "",
       chatId,
-      senderId: userId(senderJid),
+      senderId: await userId(senderJid),
       senderName: raw.pushName || "Usuario",
       body,
       timestamp: toDate(raw.messageTimestamp),
@@ -125,10 +125,12 @@ export class BaileysReceiver {
       groupName,
       hasMedia: mediaType !== undefined,
       mediaType,
-      mentionedUserIds: (context?.mentionedJid ?? []).map(userId),
+      mentionedUserIds: await Promise.all(
+        (context?.mentionedJid ?? []).map(userId)
+      ),
       quotedMessageId: context?.stanzaId ?? undefined,
       quotedUserId: context?.participant
-        ? userId(context.participant)
+        ? await userId(context.participant)
         : undefined,
       quotedBody: context?.quotedMessage
         ? extractBody(context.quotedMessage)

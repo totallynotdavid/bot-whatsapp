@@ -38,6 +38,14 @@ export interface BaileysSocket {
     action: ParticipantAction
   ): Promise<readonly { readonly status: string }[]>;
   end(error: Error | undefined): Promise<void>;
+  // Baileys' own map between a phone-number jid and a LID jid. getLIDForPN
+  // asks WhatsApp about a number it has not seen; getPNForLID only reads.
+  readonly signalRepository: {
+    readonly lidMapping: {
+      getLIDForPN(pn: string): Promise<string | null>;
+      getPNForLID(lid: string): Promise<string | null>;
+    };
+  };
 }
 
 // The library boundary for reading media off a message: real code downloads

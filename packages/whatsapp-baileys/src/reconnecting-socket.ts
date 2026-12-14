@@ -23,6 +23,10 @@ export class ReconnectingBaileysSocket implements BaileysSocket {
     return this.current?.user;
   }
 
+  get signalRepository(): BaileysSocket["signalRepository"] {
+    return this.require().signalRepository;
+  }
+
   readonly ev: BaileysSocket["ev"] = {
     on: (event, listener) => {
       this.messageListeners.add(listener);
