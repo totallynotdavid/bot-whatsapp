@@ -12,6 +12,8 @@ import {
   type QrHandler,
   type WhatsAppTransport,
 } from "@bot-whatsapp/whatsapp";
+import type { Transport } from "@bot-whatsapp/transport";
+import { BaileysAdapter } from "./adapter";
 import type { DatabaseSync } from "@bot-whatsapp/whatsapp/sqlite";
 import type { RawBaileysSocket } from "./connection";
 import { bridgeLibraryLogger } from "./library-logger";
@@ -30,11 +32,35 @@ export interface BaileysTransportOptions {
   readonly onQr?: QrHandler;
 }
 
-// The socket is created inside connect(), so onMessage registers against the
-// proxy, which has nothing to deliver until connect() attaches a socket.
+const downloadContent: MediaDownloader = (message) =>
+  downloadMediaMessage(message, "buffer", {});
+
 export function createBaileysTransport(
   options: BaileysTransportOptions
 ): WhatsAppTransport {
+  const { connection, socket, logger, store } = wire(options);
+  return new BaileysTransport(
+    connection,
+    socket,
+    downloadContent,
+    logger,
+    store
+  );
+}
+
+export function createBaileysAdapter(
+  options: BaileysTransportOptions & { readonly channel?: string }
+): Transport {
+  return new BaileysAdapter({
+    ...wire(options),
+    channel: options.channel ?? "whatsapp",
+    downloadContent,
+  });
+}
+
+// The socket is created inside connect(), so listeners register against the
+// proxy, which has nothing to deliver until connect() attaches a socket.
+function wire(options: BaileysTransportOptions) {
   const logger = options.logger ?? consoleLogger;
   const authDir = options.authDir ?? DEFAULT_AUTH_DIR;
   const proxy = new ReconnectingBaileysSocket();
@@ -46,16 +72,8 @@ export function createBaileysTransport(
     options.onQr
   );
 
-  const downloadContent: MediaDownloader = (message) =>
-    downloadMediaMessage(message, "buffer", {});
-
-  return new BaileysTransport(
-    connection,
-    proxy,
-    downloadContent,
-    logger,
-    new MessageStore(options.db)
-  );
+  const store = new MessageStore(options.db);
+  return { connection, socket: proxy, logger, store };
 }
 
 async function openLibrary(

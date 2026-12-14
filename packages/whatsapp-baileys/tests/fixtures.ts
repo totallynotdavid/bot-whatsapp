@@ -62,6 +62,17 @@ export class FakeBaileysSocket extends EventEmitter implements BaileysSocket {
   private readonly failingReactions = new Set<string>();
   private messageCounter = 0;
   participantStatus = "200";
+  readonly sends: {
+    jid: string;
+    content: AnyMessageContent;
+    quotedId: string | undefined;
+    id: string;
+  }[] = [];
+  private failNext = false;
+
+  failNextSend(): void {
+    this.failNext = true;
+  }
 
   constructor() {
     super();
@@ -146,7 +157,10 @@ export class FakeBaileysSocket extends EventEmitter implements BaileysSocket {
     content: AnyMessageContent,
     options: MiscMessageGenerationOptions = {}
   ): Promise<WAMessage | undefined> {
-    void options;
+    if (this.failNext) {
+      this.failNext = false;
+      throw new Error("send failed");
+    }
     const record = content as Record<string, unknown>;
     if ("react" in record) {
       const reaction = record["react"] as {
@@ -165,7 +179,14 @@ export class FakeBaileysSocket extends EventEmitter implements BaileysSocket {
     } else {
       this.events.push(`media:${jid}:${record["caption"] ?? ""}`);
     }
-    return undefined;
+    const id = `out-${++this.messageCounter}`;
+    this.sends.push({
+      jid,
+      content,
+      quotedId: options.quoted?.key.id ?? undefined,
+      id,
+    });
+    return { key: { remoteJid: jid, id, fromMe: true } };
   }
 
   async groupMetadata(jid: string): Promise<GroupMetadata> {

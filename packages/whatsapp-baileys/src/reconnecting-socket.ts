@@ -9,6 +9,12 @@ import type { BaileysSocket, MessagesUpsertEvent } from "./socket-types";
 
 type MessageListener = (arg: MessagesUpsertEvent) => Promise<void>;
 
+export class NotConnectedError extends Error {
+  constructor() {
+    super("WhatsApp transport is not connected");
+  }
+}
+
 // Wraps whichever raw socket is currently connected, so the receiver and
 // sender can hold one long-lived reference across reconnects instead of a
 // direct handle to a socket that gets torn down and rebuilt. `swap`
@@ -46,9 +52,7 @@ export class ReconnectingBaileysSocket implements BaileysSocket {
   }
 
   private require(): BaileysSocket {
-    if (!this.current) {
-      throw new Error("WhatsApp transport is not connected");
-    }
+    if (!this.current) throw new NotConnectedError();
     return this.current;
   }
 
@@ -72,7 +76,8 @@ export class ReconnectingBaileysSocket implements BaileysSocket {
     return this.require().groupParticipantsUpdate(jid, participants, action);
   }
 
-  end(error: Error | undefined): Promise<void> {
-    return this.require().end(error);
+  // A process that never connected has nothing to close.
+  async end(error: Error | undefined): Promise<void> {
+    await this.current?.end(error);
   }
 }

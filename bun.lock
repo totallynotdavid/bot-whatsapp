@@ -55,6 +55,7 @@
       "name": "@bot-whatsapp/whatsapp-baileys",
       "version": "0.0.0",
       "dependencies": {
+        "@bot-whatsapp/transport": "workspace:*",
         "@bot-whatsapp/whatsapp": "workspace:*",
         "@hapi/boom": "^9.1.4",
         "@whiskeysockets/baileys": "7.1.0",

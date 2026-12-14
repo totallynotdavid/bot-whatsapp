@@ -3,6 +3,7 @@ import {
   isLoggedOut,
   manageConnection,
   type ConnectionController,
+  type ConnectionState,
   type RawBaileysSocket,
 } from "./connection";
 import type { ReconnectingBaileysSocket } from "./reconnecting-socket";
@@ -24,6 +25,7 @@ export function createBaileysConnection(
 ): BaileysConnection {
   let controller: ConnectionController | undefined;
   let closeHandler: ((error: Error) => void) | undefined;
+  let stateHandler: ((state: ConnectionState) => void) | undefined;
 
   return {
     connect: async () => {
@@ -50,7 +52,8 @@ export function createBaileysConnection(
         onQr,
         (error) => {
           void forgetIfRevoked(error).then(() => closeHandler?.(error));
-        }
+        },
+        (state) => stateHandler?.(state)
       );
       controller = managed.controller;
       return managed.connected.catch(async (error: unknown) => {
@@ -60,6 +63,9 @@ export function createBaileysConnection(
     },
     onClose: (handler) => {
       closeHandler = handler;
+    },
+    onState: (handler) => {
+      stateHandler = handler;
     },
     disconnect: async () => {
       controller?.stop();
