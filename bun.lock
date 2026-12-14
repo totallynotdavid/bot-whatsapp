@@ -37,6 +37,10 @@
         "zod": "^4.6.7",
       },
     },
+    "packages/transport": {
+      "name": "@bot-whatsapp/transport",
+      "version": "0.0.0",
+    },
     "packages/whatsapp": {
       "name": "@bot-whatsapp/whatsapp",
       "version": "0.0.0",
@@ -67,6 +71,8 @@
     "@bot-whatsapp/community": ["@bot-whatsapp/community@workspace:apps/community"],
 
     "@bot-whatsapp/library": ["@bot-whatsapp/library@workspace:apps/library"],
+
+    "@bot-whatsapp/transport": ["@bot-whatsapp/transport@workspace:packages/transport"],
 
     "@bot-whatsapp/whatsapp": ["@bot-whatsapp/whatsapp@workspace:packages/whatsapp"],
 

@@ -1,0 +1,283 @@
+import { readFile } from "node:fs/promises";
+import type {
+  ChatRef,
+  Contacts,
+  DownloadedMedia,
+  GroupAdmin,
+  Inbound,
+  MediaRef,
+  MediaType,
+  Message,
+  MessageEdits,
+  MessageRef,
+  Outgoing,
+  OutgoingKind,
+  Reactions,
+  SendOutcome,
+  Transport,
+  UserRef,
+} from "./index";
+
+const ALL_KINDS: readonly OutgoingKind[] = [
+  "text",
+  "image",
+  "document",
+  "video",
+  "audio",
+  "sticker",
+  "buttons",
+  "template",
+];
+
+export type Capability = "reactions" | "groups" | "edits" | "contacts";
+
+export interface FakeOptions {
+  readonly channel?: string;
+  readonly without?: readonly Capability[];
+  readonly accepts?: readonly OutgoingKind[];
+}
+
+export interface FakeInput {
+  // Defaults to the sender's direct chat.
+  readonly chat?: ChatRef;
+  readonly chatName?: string;
+  readonly from: string;
+  readonly senderName?: string;
+  readonly text?: string;
+  readonly mentions?: readonly string[];
+  readonly media?: {
+    readonly type: MediaType;
+    readonly mimeType: string;
+    readonly data: Buffer;
+  };
+  readonly buttonId?: string;
+  readonly quoted?: Message;
+  // Written on the account owner's phone.
+  readonly own?: boolean;
+}
+
+export interface FakeSend {
+  readonly chat: ChatRef;
+  readonly content: Outgoing;
+  readonly replyTo?: MessageRef;
+  readonly ref: MessageRef;
+  // The file's bytes, read at send time because the caller may delete it.
+  readonly payload?: Buffer;
+}
+
+export interface FakeMember {
+  readonly user: UserRef;
+  readonly isAdmin: boolean;
+}
+
+// An in-memory backend for tests and the offline REPL. A user's id is their
+// phone number.
+export class FakeTransport implements Transport {
+  readonly channel: string;
+  readonly accepts: ReadonlySet<OutgoingKind>;
+
+  readonly reactions?: Reactions;
+  readonly groups?: GroupAdmin;
+  readonly edits?: MessageEdits;
+  readonly contacts?: Contacts;
+
+  readonly sent: FakeSend[] = [];
+  readonly reacted: { ref: MessageRef; emoji: string }[] = [];
+  readonly removed: { chat: ChatRef; user: UserRef }[] = [];
+  readonly deleted: { ref: MessageRef; forEveryone: boolean }[] = [];
+  readonly connectionEvents: string[] = [];
+
+  private sink?: (event: Inbound) => Promise<void>;
+  private receiving = false;
+  private counter = 0;
+  private nextFailure?: SendOutcome;
+  private readonly inFlight = new Set<Promise<void>>();
+  private readonly members = new Map<string, FakeMember[]>();
+  private readonly media = new Map<string, DownloadedMedia>();
+
+  constructor(options: FakeOptions = {}) {
+    this.channel = options.channel ?? "fake";
+    this.accepts = new Set(options.accepts ?? ALL_KINDS);
+    const has = (capability: Capability) =>
+      !options.without?.includes(capability);
+
+    if (has("reactions")) {
+      this.reactions = {
+        react: async (ref, emoji) => {
+          this.reacted.push({ ref, emoji });
+        },
+      };
+    }
+    if (has("groups")) {
+      this.groups = {
+        isAdmin: async (chat, user) =>
+          this.membersOf(chat).some(
+            (member) => member.user.id === user.id && member.isAdmin
+          ),
+        remove: async (chat, user) => {
+          this.members.set(
+            chat.id,
+            this.membersOf(chat).filter((member) => member.user.id !== user.id)
+          );
+          this.removed.push({ chat, user });
+        },
+        self: () => this.user("51900000001"),
+      };
+    }
+    if (has("edits")) {
+      this.edits = {
+        delete: async (ref) => {
+          this.deleted.push({ ref, forEveryone: false });
+        },
+        revoke: async (ref) => {
+          this.deleted.push({ ref, forEveryone: true });
+        },
+      };
+    }
+    if (has("contacts")) {
+      this.contacts = { phoneOf: async (user) => user.phone ?? null };
+    }
+  }
+
+  user(phone: string): UserRef {
+    return { id: phone, phone };
+  }
+
+  directChat(phone: string): ChatRef {
+    return { channel: this.channel, id: phone, kind: "direct" };
+  }
+
+  groupChat(name: string): ChatRef {
+    return { channel: this.channel, id: `group:${name}`, kind: "group" };
+  }
+
+  setGroup(chat: ChatRef, members: readonly FakeMember[]): void {
+    this.members.set(chat.id, [...members]);
+  }
+
+  failNextSend(
+    kind: "transient" | "permanent" | "ambiguous",
+    reason = "fake failure"
+  ): void {
+    this.nextFailure = { kind, reason };
+  }
+
+  async start(sink: (event: Inbound) => Promise<void>): Promise<void> {
+    this.sink = sink;
+    this.receiving = true;
+    this.connectionEvents.push("connected");
+  }
+
+  async stopReceiving(): Promise<void> {
+    this.receiving = false;
+    await Promise.allSettled(this.inFlight);
+  }
+
+  async stop(): Promise<void> {
+    await this.stopReceiving();
+    this.sink = undefined;
+    this.connectionEvents.push("disconnected");
+  }
+
+  async endSession(reason = "Session ended"): Promise<void> {
+    await this.sink?.({ kind: "session", state: "ended", reason });
+  }
+
+  // Delivers a message as a backend would and returns it, or null when the
+  // transport is not taking messages.
+  async receive(input: FakeInput): Promise<Message | null> {
+    if (!this.sink || !this.receiving) return null;
+
+    const chat = input.chat ?? this.directChat(input.from);
+    const ref: MessageRef = { chat, id: `in-${++this.counter}` };
+    let media: MediaRef | undefined;
+    if (input.media) {
+      const { type, mimeType, data } = input.media;
+      this.media.set(ref.id, { data, mimeType });
+      media = { message: ref, type, mimeType, sizeBytes: data.length };
+    }
+    const quoted = input.quoted;
+    const message: Message = {
+      ref,
+      chat,
+      chatName: input.chatName,
+      sender: this.user(input.from),
+      senderName: input.senderName,
+      timestamp: new Date(),
+      text: input.text ?? "",
+      media,
+      buttonId: input.buttonId,
+      mentions: (input.mentions ?? []).map((phone) => this.user(phone)),
+      quoted: quoted && {
+        ref: quoted.ref,
+        sender: quoted.sender,
+        text: quoted.text,
+        media: quoted.media,
+      },
+    };
+
+    const run = this.sink({
+      kind: input.own ? "own-message" : "message",
+      message,
+    });
+    this.inFlight.add(run);
+    try {
+      await run;
+    } finally {
+      this.inFlight.delete(run);
+    }
+    return message;
+  }
+
+  async send(
+    chat: ChatRef,
+    content: Outgoing,
+    replyTo?: MessageRef
+  ): Promise<SendOutcome> {
+    const failure = this.nextFailure;
+    this.nextFailure = undefined;
+    if (failure) return failure;
+    if (!this.accepts.has(content.kind)) {
+      return { kind: "permanent", reason: `cannot send ${content.kind}` };
+    }
+
+    let payload: Buffer | undefined;
+    if ("file" in content) {
+      const { source } = content.file;
+      try {
+        payload =
+          typeof source === "string"
+            ? await readFile(source)
+            : Buffer.from(source);
+      } catch {
+        return { kind: "permanent", reason: "cannot read the file" };
+      }
+    }
+    const ref: MessageRef = { chat, id: `out-${++this.counter}` };
+    this.sent.push({ chat, content, replyTo, ref, payload });
+    return { kind: "sent", ref };
+  }
+
+  async download(
+    media: MediaRef,
+    signal?: AbortSignal
+  ): Promise<DownloadedMedia> {
+    signal?.throwIfAborted();
+    const entry = this.media.get(media.message.id);
+    if (!entry) throw new Error(`No media for ${media.message.id}`);
+    return entry;
+  }
+
+  parseChat(input: string): ChatRef | null {
+    if (input.startsWith("group:")) {
+      return this.groupChat(input.slice("group:".length));
+    }
+    const phone = input.replace(/[\s+()-]/g, "");
+    return /^\d{7,15}$/.test(phone) ? this.directChat(phone) : null;
+  }
+
+  private membersOf(chat: ChatRef): FakeMember[] {
+    if (chat.kind !== "group") throw new Error("Chat is not a group");
+    return this.members.get(chat.id) ?? [];
+  }
+}
