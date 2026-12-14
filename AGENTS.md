@@ -1,8 +1,9 @@
 # Agent notes
 
-This repo is a bun workspace: `apps/whatsapp-bot` and `apps/sumibot` hold the
-bots, `packages/whatsapp*` hold the WhatsApp transport contract and its
-adapters. See the [readme](readme.md#workspace-layout).
+This repo is a Bun workspace: `apps/whatsapp-bot` and `apps/sumibot` hold the
+example bots, `packages/whatsapp` holds the core toolkit and contracts, and
+`packages/whatsapp-baileys` holds the Baileys adapter. See the
+[readme](readme.md#workspace-layout).
 
 - Most code needs no comment. A comment states a fact that names and structure
   cannot: an invariant, an external API's behavior, or a non-obvious decision.
@@ -13,5 +14,5 @@ adapters. See the [readme](readme.md#workspace-layout).
   enforces them.
 - Run tests with `bun run test`, never `bun test`. Bun's own runner fails on
   these vitest files.
-- Format, lint and check commands are in
+- Format, lint, and check commands are in
   [contributing.md](.github/contributing.md).
