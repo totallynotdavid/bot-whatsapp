@@ -2,14 +2,18 @@ import type {
   Inbound,
   Logger,
   Message,
-  SendOutcome,
   Transport,
 } from "@bot-whatsapp/transport";
 import type { DatabaseSync } from "@bot-whatsapp/whatsapp/sqlite";
 import { parseCommand, type CommandInput, type Module } from "./command";
 import type { Command, Result } from "./command";
 import { Inbox } from "./inbox";
-import { Outbox, type SendPolicy, type SendRequest } from "./outbox";
+import {
+  Outbox,
+  type Delivery,
+  type SendPolicy,
+  type SendRequest,
+} from "./outbox";
 
 export interface Hooks {
   // Messages this bot answers at all. Every message by default.
@@ -19,7 +23,7 @@ export interface Hooks {
   unknown?(input: CommandInput): Promise<Result | null>;
   // Runs beside the command; its failure never stops the command.
   used?(input: CommandInput): Promise<void>;
-  failed?(message: Message, error: Error): Promise<void>;
+  failed?(input: CommandInput, error: Error): Promise<void>;
 }
 
 export interface Acknowledgements {
@@ -91,7 +95,7 @@ export class Bot {
     await this.outbox.idle();
   }
 
-  send(request: SendRequest): Promise<SendOutcome> {
+  send(request: SendRequest): Promise<Delivery> {
     return this.outbox.send(request);
   }
 
@@ -112,22 +116,19 @@ export class Bot {
     const parsed = parseCommand(message.text, this.options.prefix);
     if (!parsed || !this.inbox.claim(message.ref)) return;
 
-    const run = this.run(message, parsed.name, parsed.args)
-      .catch((error: unknown) => this.report(message, error))
+    const input = this.input(message, parsed.name, parsed.args);
+    const run = this.run(input)
+      .catch((error: unknown) => this.report(input, error))
       .finally(() => this.running.delete(run));
     this.running.add(run);
   }
 
-  private async run(
-    message: Message,
-    name: string,
-    args: string[]
-  ): Promise<void> {
-    const input = this.input(message, name, args);
-    const command = this.commands.get(name);
+  private async run(input: CommandInput): Promise<void> {
+    const { message } = input;
+    const command = this.commands.get(input.name);
     if (!command) {
       const result = await this.options.hooks?.unknown?.(input);
-      if (result) await this.deliver(message, result);
+      if (result) await this.deliver(input, result);
       return;
     }
 
@@ -142,7 +143,7 @@ export class Bot {
       const result =
         (await this.options.hooks?.guard?.(input, command)) ??
         (await command.run(input));
-      succeeded = (await this.deliver(message, result)) && !result.failed;
+      succeeded = (await this.deliver(input, result)) && !result.failed;
     } finally {
       const { done, failed, working } = this.options.reactions ?? {};
       // An empty emoji takes the working reaction back.
@@ -155,18 +156,19 @@ export class Bot {
   }
 
   // False when any reply was not sent.
-  private async deliver(message: Message, result: Result): Promise<boolean> {
+  private async deliver(input: CommandInput, result: Result): Promise<boolean> {
     const outcomes = await Promise.all(
       (result.replies ?? []).map((reply) =>
-        this.outbox.send({ chat: message.chat, ...reply })
+        this.outbox.send({ chat: input.message.chat, ...reply })
       )
     );
     let delivered = true;
     for (const outcome of outcomes) {
       if (outcome.kind === "sent") continue;
       delivered = false;
+      if (outcome.kind === "queued") continue;
       await this.report(
-        message,
+        input,
         new Error(`Send ${outcome.kind}: ${outcome.reason}`)
       );
     }
@@ -201,14 +203,14 @@ export class Bot {
     }
   }
 
-  private async report(message: Message, error: unknown): Promise<void> {
+  private async report(input: CommandInput, error: unknown): Promise<void> {
     const failure = error instanceof Error ? error : new Error(String(error));
     this.options.log("error", "Message processing failed", {
       error: failure.message,
       stack: failure.stack,
     });
     try {
-      await this.options.hooks?.failed?.(message, failure);
+      await this.options.hooks?.failed?.(input, failure);
     } catch (hookError) {
       this.warn("Could not record the failure", hookError);
     }

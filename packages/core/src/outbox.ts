@@ -20,6 +20,9 @@ export interface SendRequest {
   readonly cleanup?: string;
 }
 
+// Queued means not sent yet: the next start sends it.
+export type Delivery = SendOutcome | { readonly kind: "queued" };
+
 export interface SendPolicy {
   // Least time between two sends on the channel.
   readonly minGapMs?: number;
@@ -60,7 +63,7 @@ export class Outbox {
   private readonly db: DatabaseSync;
   private readonly draining = new Map<string, Promise<void>>();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
-  private readonly waiters = new Map<number, (outcome: SendOutcome) => void>();
+  private readonly waiters = new Map<number, (outcome: Delivery) => void>();
   private nextSlot = 0;
   private closing = false;
 
@@ -117,10 +120,11 @@ export class Outbox {
     for (const row of chats) this.drain(String(row["chat_id"]));
   }
 
-  // Resolves when the send reaches a final state, or on close() if it has not.
-  send(request: SendRequest): Promise<SendOutcome> {
+  // Resolves when the send reaches a final state. On close(), a send that has
+  // to wait resolves as queued.
+  send(request: SendRequest): Promise<Delivery> {
     const seq = this.insert(request);
-    const outcome = new Promise<SendOutcome>((resolve) => {
+    const outcome = new Promise<Delivery>((resolve) => {
       this.waiters.set(seq, resolve);
     });
     this.drain(request.chat.id);
@@ -221,10 +225,7 @@ export class Outbox {
       )
       .all(this.transport.channel, chatId, fromSeq);
     for (const row of rows) {
-      this.resolve(Number(row["seq"]), {
-        kind: "transient",
-        reason: "Shutting down; the send stays queued",
-      });
+      this.resolve(Number(row["seq"]), { kind: "queued" });
     }
   }
 
@@ -303,7 +304,7 @@ export class Outbox {
       .run(state, reason ?? null, seq);
   }
 
-  private resolve(seq: number, outcome: SendOutcome): void {
+  private resolve(seq: number, outcome: Delivery): void {
     this.waiters.get(seq)?.(outcome);
     this.waiters.delete(seq);
   }

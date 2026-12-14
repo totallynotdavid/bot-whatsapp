@@ -99,7 +99,7 @@ describe("commands", () => {
         },
       ],
       hooks: {
-        failed: async (_message, error) => void failures.push(error.message),
+        failed: async (_input, error) => void failures.push(error.message),
       },
     });
 
@@ -183,7 +183,7 @@ describe("outbox", () => {
     });
     await vi.advanceTimersByTimeAsync(0);
     await first.bot.drain();
-    await expect(outcome).resolves.toMatchObject({ kind: "transient" });
+    await expect(outcome).resolves.toEqual({ kind: "queued" });
     expect(existsSync(file)).toBe(true);
 
     const second = await start({ db: first.db });
