@@ -49,6 +49,10 @@ bounded queue, rate limiter, `FakeTransport`, and `runRepl`.
 shared contract suite (`packages/whatsapp/src/testing.ts`) runs against both
 `FakeTransport` and `BaileysTransport` (with a mocked socket).
 
+Every log line is written by `createLogger`, which masks phone numbers in all
+strings. The Baileys adapter passes on only the library's message text and the
+failing error's class, because its context objects hold ids and message content.
+
 The app identifies users by phone number. WhatsApp addresses many groups by LID,
 an opaque id. The adapter translates both ways with the group's member list, and
 with Baileys' LID mapping when the list has no phone number

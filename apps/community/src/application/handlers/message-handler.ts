@@ -1,4 +1,3 @@
-import { redactPhone } from "@bot-whatsapp/whatsapp";
 import type { RateLimiter } from "@bot-whatsapp/whatsapp/runtime";
 import { parseCommand, type Message } from "../../domain/message";
 import { MESSAGES } from "../../i18n/es";
@@ -55,7 +54,7 @@ export class MessageProcessor {
       const durationMs = Date.now() - startTime;
       log("info", "Message processed", {
         messageId: message.id,
-        userId: redactPhone(message.senderId),
+        userId: message.senderId,
         success: result.type !== "error",
         durationMs,
       });

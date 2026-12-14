@@ -1,6 +1,5 @@
-import type { Logger } from "@bot-whatsapp/whatsapp";
+import { createLogger, type Logger } from "@bot-whatsapp/whatsapp";
 import { loadConfig } from "../config";
-import { createLogger } from "../lib/logging/logger";
 import {
   buildContainer,
   type Container,
