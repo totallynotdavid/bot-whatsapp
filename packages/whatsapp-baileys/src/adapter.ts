@@ -32,12 +32,12 @@ import { buildQuotedMessage, extractContextInfo } from "./message-content";
 import { normalizePhoneNumber, toJid } from "./message-mapping";
 import type { MessageStore } from "./message-store";
 import { ACCEPTED, sendFailure, toContent } from "./outbound";
+import type { BaileysConnection } from "./session";
 import type {
   BaileysSocket,
   MediaDownloader,
   MessagesUpsertEvent,
 } from "./socket-types";
-import type { BaileysConnection } from "./transport";
 
 const CHAT_ID_HOSTS = /@(s\.whatsapp\.net|g\.us|lid)$/;
 const GROUP_INFO_TTL_MS = 10 * 60_000;

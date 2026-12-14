@@ -7,7 +7,13 @@ import {
   type RawBaileysSocket,
 } from "./connection";
 import type { ReconnectingBaileysSocket } from "./reconnecting-socket";
-import type { BaileysConnection } from "./transport";
+
+export interface BaileysConnection {
+  connect(): Promise<void>;
+  disconnect(): Promise<void>;
+  onClose(handler: (error: Error) => void): void;
+  onState?(handler: (state: ConnectionState) => void): void;
+}
 
 export interface LibrarySession {
   readonly buildSocket: () => RawBaileysSocket;

@@ -5,18 +5,11 @@ import type {
   MediaInfo,
   WhatsAppTransport,
 } from "@bot-whatsapp/whatsapp";
-import type { ConnectionState } from "./connection";
 import { MessageStore } from "./message-store";
 import { BaileysReceiver } from "./receiver";
 import { BaileysSender } from "./sender";
+import type { BaileysConnection } from "./session";
 import type { BaileysSocket, MediaDownloader } from "./socket-types";
-
-export interface BaileysConnection {
-  connect(): Promise<void>;
-  disconnect(): Promise<void>;
-  onClose(handler: (error: Error) => void): void;
-  onState?(handler: (state: ConnectionState) => void): void;
-}
 
 // Takes a constructed socket, `store` and `downloadContent` so tests can
 // inject fakes without the real library.
