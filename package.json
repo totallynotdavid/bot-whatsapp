@@ -2,7 +2,7 @@
   "name": "bot-whatsapp",
   "version": "1.9.7",
   "private": true,
-  "description": "Bots de WhatsApp del operador, con transportes intercambiables",
+  "description": "Self-hosted WhatsApp bot toolkit with two runnable bots",
   "author": "totallynotdavid",
   "workspaces": [
     "apps/*",

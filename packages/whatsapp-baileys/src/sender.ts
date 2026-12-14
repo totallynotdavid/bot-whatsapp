@@ -13,11 +13,11 @@ import type {
   MediaInfo,
   MessageSender,
 } from "@bot-whatsapp/whatsapp";
+import { toSticker } from "@bot-whatsapp/whatsapp/media";
 import { extractMediaInfo } from "./message-content";
 import { normalizePhoneNumber, toJid } from "./message-mapping";
 import type { MessageStore } from "./message-store";
 import type { BaileysSocket, MediaDownloader } from "./socket-types";
-import { convertToWebpSticker } from "./webp-sticker";
 
 const ANIMATED_STICKER_KINDS = new Set([
   "video/mp4",
@@ -93,7 +93,7 @@ export class BaileysSender implements MessageSender {
   ): Promise<void> {
     const mimetype = mime.lookup(filePath) || "application/octet-stream";
     const isAnimated = ANIMATED_STICKER_KINDS.has(mimetype);
-    const buffer = await convertToWebpSticker(filePath, isAnimated);
+    const buffer = await toSticker(filePath, isAnimated);
     await this.socket.sendMessage(
       chatId,
       { sticker: buffer },
