@@ -24,6 +24,26 @@ export const consoleLogger: Logger = (level, message, metadata) => {
   else console.log(serialized);
 };
 
+// Masks a phone number or JID so logs and owner alerts keep at most the last
+// four digits.
+export function redactPhone(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  if (digits.length <= 4) return "****";
+  return `***${digits.slice(-4)}`;
+}
+
+// Extracts an error name/code without quoting arbitrary error messages that
+// could echo user input or credentials.
+export function redactError(error: unknown): string {
+  if (error instanceof Error) {
+    const code = (error as { code?: unknown }).code;
+    return typeof code === "string" || typeof code === "number"
+      ? `${error.name} (${String(code)})`
+      : error.name;
+  }
+  return typeof error;
+}
+
 // Receives the payload of a pairing QR code. The payload is a credential:
 // whoever scans it links their WhatsApp to the bot, so an adapter never
 // logs it and only hands it to this callback.
@@ -77,21 +97,25 @@ export interface DownloadedMedia extends MediaInfo {
   readonly buffer: Buffer;
 }
 
-// Every method rejects on failure; none reports failure through its return
-// value, except sendReaction (logged, not thrown) and the null-returning
-// lookups noted below.
-export interface MessageSender {
+export interface AddressMapper {
   // Maps a bare phone number (digits only) to the chat id used to message
   // that person directly. The mapping is transport-specific: it is the only
   // place app code turns a phone number into a chat id.
   toChatId(phoneNumber: string): string;
+}
 
+export interface TextSender {
   sendText(
     chatId: string,
     text: string,
     replyToMessageId?: string
   ): Promise<void>;
 
+  // A reaction is decoration, so a failure is logged instead of thrown.
+  sendReaction(messageId: string, emoji: string): Promise<void>;
+}
+
+export interface MediaSender {
   sendMedia(
     chatId: string,
     filePath: string,
@@ -106,14 +130,16 @@ export interface MessageSender {
     filePath: string,
     replyToMessageId?: string
   ): Promise<void>;
+}
 
-  // A reaction is decoration, so a failure is logged instead of thrown.
-  sendReaction(messageId: string, emoji: string): Promise<void>;
-
+export interface GroupModeration {
   removeParticipant(chatId: string, userId: string): Promise<void>;
-
   isGroupAdmin(chatId: string, userId: string): Promise<boolean>;
+  // Returns the connected bot's own user id, or null before login.
+  getSelfId(): string | null;
+}
 
+export interface MediaTransfer {
   // Null means the message has no media. Reads the size and type the message
   // already carries, without downloading the file.
   getMediaInfo(messageId: string): Promise<MediaInfo | null>;
@@ -122,12 +148,9 @@ export interface MessageSender {
     messageId: string,
     signal?: AbortSignal
   ): Promise<DownloadedMedia | null>;
-
-  // Null means the user has no visible profile picture.
-  getProfilePicUrl(userId: string): Promise<string | null>;
 }
 
-export interface WhatsAppTransport extends MessageSender {
+export interface SessionLifecycle {
   // Authenticates and opens the connection. Resolves once the session is
   // ready to send and receive.
   connect(): Promise<void>;
@@ -152,3 +175,14 @@ export interface WhatsAppTransport extends MessageSender {
 
   disconnect(): Promise<void>;
 }
+
+// Every method rejects on failure; none reports failure through its return
+// value, except sendReaction (logged, not thrown) and the null-returning
+// lookups noted above.
+export type MessageSender = AddressMapper &
+  TextSender &
+  MediaSender &
+  GroupModeration &
+  MediaTransfer;
+
+export type WhatsAppTransport = SessionLifecycle & MessageSender;

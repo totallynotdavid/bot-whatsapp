@@ -21,9 +21,6 @@
     // Retry backoff and rate-limited downloads need each iteration to
     // finish before the next one starts.
     "eslint/no-await-in-loop": "off",
-    // `_serialized` and friends are whatsapp-web.js's own field names, not
-    // this codebase's naming choice.
-    "eslint/no-underscore-dangle": "off",
     // Fire-and-forget notification sends intentionally `.catch()` outside
     // the awaited call chain.
     "promise/no-promise-in-callback": "off",
@@ -40,9 +37,8 @@
         "eslint/no-restricted-imports": [
           "error",
           {
-            "paths": ["whatsapp-web.js", "@whiskeysockets/baileys"],
+            "paths": ["@whiskeysockets/baileys"],
             "patterns": [
-              "whatsapp-web.js/**",
               "@whiskeysockets/baileys/**",
               "@bot-whatsapp/whatsapp-*",
               "@bot-whatsapp/whatsapp-*/**"
@@ -58,9 +54,8 @@
         "eslint/no-restricted-imports": [
           "error",
           {
-            "paths": ["whatsapp-web.js", "@whiskeysockets/baileys"],
+            "paths": ["@whiskeysockets/baileys"],
             "patterns": [
-              "whatsapp-web.js/**",
               "@whiskeysockets/baileys/**",
               "@bot-whatsapp/whatsapp-*",
               "@bot-whatsapp/whatsapp-*/**",
@@ -77,8 +72,8 @@
         "eslint/no-restricted-imports": [
           "error",
           {
-            "paths": ["whatsapp-web.js", "@whiskeysockets/baileys"],
-            "patterns": ["whatsapp-web.js/**", "@whiskeysockets/baileys/**"]
+            "paths": ["@whiskeysockets/baileys"],
+            "patterns": ["@whiskeysockets/baileys/**"]
           }
         ]
       }

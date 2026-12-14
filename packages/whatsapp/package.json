@@ -7,6 +7,13 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./sqlite": "./src/sqlite.ts",
+    "./features": "./src/features.ts",
+    "./moderation": "./src/moderation.ts",
+    "./media": "./src/media.ts",
+    "./runtime": "./src/runtime.ts",
+    "./fake": "./src/fake.ts",
+    "./repl": "./src/repl.ts",
     "./testing": "./src/testing.ts",
     "./timeout": "./src/timeout.ts",
     "./terminal-qr": "./src/terminal-qr.ts"

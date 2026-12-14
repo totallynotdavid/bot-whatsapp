@@ -15,11 +15,10 @@
     "lint": "oxlint -c .oxlintrc.json --deny-warnings . && oxfmt --check .",
     "typecheck": "bun run --filter '*' typecheck",
     "test": "bun --bun vitest run",
-    "clean": "bun run clean:logs && bun run --filter '@bot-whatsapp/whatsapp-bot' clean:session:dev && bun run clean:packages && bun install --frozen-lockfile",
-    "clean:logs": "shx rm -rf ~/.pm2/logs",
+    "clean": "bun run --filter '@bot-whatsapp/whatsapp-bot' clean:session:dev && bun run clean:packages && bun install --frozen-lockfile",
     "clean:packages": "shx rm -rf node_modules",
     "start": "bun run --filter '@bot-whatsapp/whatsapp-bot' start",
-    "start:prod": "bun run --filter '@bot-whatsapp/whatsapp-bot' start:prod"
+    "repl": "bun run --filter '@bot-whatsapp/whatsapp-bot' repl"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
@@ -29,8 +28,5 @@
     "shx": "^0.4.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
-  },
-  "overrides": {
-    "canvas": "^3.2.3"
   }
 }
