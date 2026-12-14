@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./fake": "./src/fake.ts",
+    "./repl": "./src/repl.ts",
     "./testing": "./src/testing.ts"
   },
   "scripts": {

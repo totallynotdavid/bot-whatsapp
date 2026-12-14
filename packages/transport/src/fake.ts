@@ -70,6 +70,11 @@ export interface FakeMember {
   readonly isAdmin: boolean;
 }
 
+export type FakeAction =
+  | { readonly kind: "send"; readonly send: FakeSend }
+  | { readonly kind: "react"; readonly ref: MessageRef; readonly emoji: string }
+  | { readonly kind: "remove"; readonly chat: ChatRef; readonly user: UserRef };
+
 // An in-memory backend for tests and the offline REPL. A user's id is their
 // phone number.
 export class FakeTransport implements Transport {
@@ -86,6 +91,8 @@ export class FakeTransport implements Transport {
   readonly removed: { chat: ChatRef; user: UserRef }[] = [];
   readonly deleted: { ref: MessageRef; forEveryone: boolean }[] = [];
   readonly connectionEvents: string[] = [];
+  // Sends, reactions and removals in the order they happened.
+  readonly log: FakeAction[] = [];
 
   private sink?: (event: Inbound) => Promise<void>;
   private receiving = false;
@@ -105,6 +112,7 @@ export class FakeTransport implements Transport {
       this.reactions = {
         react: async (ref, emoji) => {
           this.reacted.push({ ref, emoji });
+          this.log.push({ kind: "react", ref, emoji });
         },
       };
     }
@@ -120,6 +128,7 @@ export class FakeTransport implements Transport {
             this.membersOf(chat).filter((member) => member.user.id !== user.id)
           );
           this.removed.push({ chat, user });
+          this.log.push({ kind: "remove", chat, user });
         },
         self: () => this.user("51900000001"),
       };
@@ -254,7 +263,9 @@ export class FakeTransport implements Transport {
       }
     }
     const ref: MessageRef = { chat, id: `out-${++this.counter}` };
-    this.sent.push({ chat, content, replyTo, ref, payload });
+    const send = { chat, content, replyTo, ref, payload };
+    this.sent.push(send);
+    this.log.push({ kind: "send", send });
     return { kind: "sent", ref };
   }
 
