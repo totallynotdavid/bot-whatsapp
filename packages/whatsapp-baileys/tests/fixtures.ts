@@ -36,6 +36,8 @@ interface FakeGroupParticipant {
   readonly isAdmin: boolean;
   // Set for a member of a LID-addressed group.
   readonly lid?: string;
+  // False when the group list carries the LID alone.
+  readonly listsPhone?: boolean;
 }
 
 interface FakeMessageInput {
@@ -121,6 +123,24 @@ export class FakeBaileysSocket extends EventEmitter implements BaileysSocket {
 
   // -- BaileysSocket surface used by the adapter --
 
+  readonly signalRepository: BaileysSocket["signalRepository"] = {
+    lidMapping: {
+      getLIDForPN: async (pn) => {
+        const member = this.members().find((p) => toJid(p.userId) === pn);
+        return member?.lid ? `${member.lid}@lid` : null;
+      },
+      getPNForLID: async (lid) => {
+        const member = this.members().find((p) => `${p.lid}@lid` === lid);
+        // Baileys names a device in the jid it returns.
+        return member ? `${member.userId}:0@s.whatsapp.net` : null;
+      },
+    },
+  };
+
+  private members(): FakeGroupParticipant[] {
+    return [...this.groups.values()].flat();
+  }
+
   async sendMessage(
     jid: string,
     content: AnyMessageContent,
@@ -155,7 +175,8 @@ export class FakeBaileysSocket extends EventEmitter implements BaileysSocket {
       subject: "Group",
       participants: participants.map((p) => ({
         id: p.lid ? `${p.lid}@lid` : toJid(p.userId),
-        phoneNumber: p.lid ? toJid(p.userId) : undefined,
+        phoneNumber:
+          p.lid && p.listsPhone !== false ? toJid(p.userId) : undefined,
         admin: p.isAdmin ? "admin" : null,
       })),
     } as GroupMetadata;
@@ -212,6 +233,13 @@ export class FakeRawSocket extends EventEmitter implements RawBaileysSocket {
       lastDisconnect: { error },
     });
   }
+
+  readonly signalRepository: BaileysSocket["signalRepository"] = {
+    lidMapping: {
+      getLIDForPN: async () => null,
+      getPNForLID: async () => null,
+    },
+  };
 
   async sendMessage(): Promise<undefined> {
     return undefined;

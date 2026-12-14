@@ -122,9 +122,10 @@ export class BaileysSender implements MessageSender {
   async removeParticipant(chatId: string, userId: string): Promise<void> {
     this.assertGroup(chatId);
     const { participants } = await this.socket.groupMetadata(chatId);
+    const member = await findMember(this.socket, participants, userId);
     const [result] = await this.socket.groupParticipantsUpdate(
       chatId,
-      [findMember(participants, userId)?.id ?? toJid(userId)],
+      [member?.id ?? toJid(userId)],
       "remove"
     );
     // A refusal for one participant resolves with its error code.
@@ -136,7 +137,12 @@ export class BaileysSender implements MessageSender {
   async isGroupAdmin(chatId: string, userId: string): Promise<boolean> {
     this.assertGroup(chatId);
     const { participants } = await this.socket.groupMetadata(chatId);
-    const role = findMember(participants, normalizePhoneNumber(userId))?.admin;
+    const member = await findMember(
+      this.socket,
+      participants,
+      normalizePhoneNumber(userId)
+    );
+    const role = member?.admin;
     return role === "admin" || role === "superadmin";
   }
 

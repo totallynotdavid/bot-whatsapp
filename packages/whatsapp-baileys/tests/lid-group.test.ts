@@ -5,12 +5,12 @@ import { FakeBaileysSocket, silentLogger } from "./fixtures";
 
 const GROUP = "120363000000000000@g.us";
 
-function createLidGroup() {
+function createLidGroup({ listsPhone }: { listsPhone: boolean }) {
   const socket = new FakeBaileysSocket();
   socket.setGroup(GROUP, [
-    { userId: "51911111111", lid: "111000111", isAdmin: true },
-    { userId: "51922222222", lid: "222000222", isAdmin: false },
-    { userId: "51933333333", lid: "333000333", isAdmin: false },
+    { userId: "51911111111", lid: "111000111", isAdmin: true, listsPhone },
+    { userId: "51922222222", lid: "222000222", isAdmin: false, listsPhone },
+    { userId: "51933333333", lid: "333000333", isAdmin: false, listsPhone },
   ]);
   const transport = new BaileysTransport(
     { connect: async () => {}, disconnect: async () => {}, onClose: () => {} },
@@ -21,9 +21,12 @@ function createLidGroup() {
   return { socket, transport };
 }
 
-describe("LID-addressed groups", () => {
+describe.each([
+  { listing: "with phone numbers", listsPhone: true },
+  { listing: "by LID alone", listsPhone: false },
+])("a LID group listed $listing", ({ listsPhone }) => {
   test("reports the sender, mentions and quoted author as phone numbers", async () => {
-    const { socket, transport } = createLidGroup();
+    const { socket, transport } = createLidGroup({ listsPhone });
     const received: IncomingMessage[] = [];
     transport.onMessage(async (message) => {
       received.push(message);
@@ -56,7 +59,7 @@ describe("LID-addressed groups", () => {
   });
 
   test("recognizes an admin by phone number", async () => {
-    const { transport } = createLidGroup();
+    const { transport } = createLidGroup({ listsPhone });
 
     await expect(transport.isGroupAdmin(GROUP, "51911111111")).resolves.toBe(
       true
@@ -67,7 +70,7 @@ describe("LID-addressed groups", () => {
   });
 
   test("removes a member under the id the group lists", async () => {
-    const { socket, transport } = createLidGroup();
+    const { socket, transport } = createLidGroup({ listsPhone });
 
     await transport.removeParticipant(GROUP, "51922222222");
 
@@ -75,7 +78,7 @@ describe("LID-addressed groups", () => {
   });
 
   test("fails when WhatsApp rejects the removal", async () => {
-    const { socket, transport } = createLidGroup();
+    const { socket, transport } = createLidGroup({ listsPhone });
     socket.participantStatus = "403";
 
     await expect(
