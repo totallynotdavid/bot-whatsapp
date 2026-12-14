@@ -7,7 +7,7 @@ import {
   type TransportTestDriver,
 } from "@bot-whatsapp/transport/testing";
 import { describe, expect, test } from "vitest";
-import { BaileysAdapter } from "../src/adapter";
+import { BaileysTransport } from "../src/transport";
 import { MessageStore } from "../src/message-store";
 import { ReconnectingBaileysSocket } from "../src/reconnecting-socket";
 import { createBaileysConnection } from "../src/session";
@@ -89,7 +89,7 @@ function createDriver(): TransportTestDriver {
   );
 
   return {
-    transport: new BaileysAdapter({
+    transport: new BaileysTransport({
       channel: "whatsapp",
       connection,
       socket,

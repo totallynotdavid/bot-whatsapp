@@ -41,9 +41,9 @@ export interface TransportOptions {
 export type BaileysFactory = (options: TransportOptions) => Promise<Transport>;
 
 const defaultBaileysFactory: BaileysFactory = async (options) => {
-  const { createBaileysAdapter } =
+  const { createBaileysTransport } =
     await import("@bot-whatsapp/whatsapp-baileys");
-  return createBaileysAdapter(options);
+  return createBaileysTransport(options);
 };
 
 export interface ContainerOverrides {

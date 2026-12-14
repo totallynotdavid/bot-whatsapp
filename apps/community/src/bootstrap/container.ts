@@ -6,7 +6,7 @@ import { BoundedQueue, RateLimiter } from "@bot-whatsapp/whatsapp/runtime";
 import { toSticker } from "@bot-whatsapp/whatsapp/media";
 import { openDatabase, type DatabaseSync } from "@bot-whatsapp/whatsapp/sqlite";
 import { renderQrToTerminal } from "@bot-whatsapp/whatsapp/terminal-qr";
-import { createBaileysAdapter } from "@bot-whatsapp/whatsapp-baileys";
+import { createBaileysTransport } from "@bot-whatsapp/whatsapp-baileys";
 import { getConfig } from "../config";
 import { RATE_LIMIT } from "../config/constants";
 import { log } from "../lib/logging/logger";
@@ -51,7 +51,7 @@ export async function buildContainer(
   const fake = options.repl ? new FakeTransport() : null;
   const transport: Transport =
     fake ??
-    createBaileysAdapter({
+    createBaileysTransport({
       authDir: config.BAILEYS_AUTH_DIR,
       db,
       logger: log,
