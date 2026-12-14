@@ -1,6 +1,5 @@
 export const TIMEOUTS = {
   COMMAND_ACK_MS: 500,
-  DB_QUERY_MS: 5000,
   EXTERNAL_API_MS: 30000,
   LATEX_RENDER_MS: 5000,
 } as const;
@@ -16,22 +15,23 @@ export const LIMITS = {
   CIRCUIT_BREAKER_RESET_TIMEOUT_MS: 60000,
 } as const;
 
-export const CACHE_TTL_SECONDS = {
-  SEARCH_RESULTS: 600,
-} as const;
-
-export const SYNC_INTERVAL_MS = {
-  MEMORY_CHECK: 30000,
+export const RATE_LIMIT = {
+  MAX_COMMANDS: 10,
+  WINDOW_MS: 30_000,
 } as const;
 
 export const MEDIA_TYPES = {
-  ALLOWED_IMAGE: ["image/jpeg", "image/png", "image/webp"] as const,
+  ALLOWED_IMAGE: [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+  ] as const,
   ALLOWED_VIDEO: ["video/mp4", "video/webm"] as const,
 } as const;
 
 export const TEMP_FILE_TTL_MS = 3_600_000;
 // Keeps sends under WhatsApp's spam-detection threshold for bulk messaging.
 export const GLOBAL_BROADCAST_DELAY_MS = 5000;
-export const USER_CACHE_VALID_MS = 60000;
 export const MIN_COMMAND_SIMILARITY = 0.6;
 export const MAX_COMMAND_SUGGESTIONS = 3;

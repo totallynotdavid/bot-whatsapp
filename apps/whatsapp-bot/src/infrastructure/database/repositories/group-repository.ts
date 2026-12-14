@@ -1,62 +1,49 @@
+import type { DatabaseSync } from "@bot-whatsapp/whatsapp/sqlite";
 import {
   GroupAlreadyRegisteredError,
   type GroupStore,
 } from "../../../application/ports/group-store";
 import type { Group } from "../../../domain/group";
-import type { PostgresClient } from "../postgres";
-import { log } from "../../../lib/logging/logger";
 
 interface GroupRow {
   group_id: string;
   group_name: string;
   contact_number: string;
-  isActive: boolean;
+  is_active: number;
 }
 
-const TABLE_NAME = "premium_groups";
-const CONFLICT_COLUMN = "group_id";
-
 export class GroupRepository implements GroupStore {
-  constructor(private readonly postgres: PostgresClient) {}
+  constructor(private readonly db: DatabaseSync) {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS premium_groups (
+        group_id TEXT PRIMARY KEY,
+        group_name TEXT NOT NULL,
+        contact_number TEXT NOT NULL,
+        is_active INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_premium_groups_contact
+        ON premium_groups (contact_number);
+    `);
+  }
 
   async findByGroupId(groupId: string): Promise<Group | null> {
-    try {
-      const row = await this.postgres.queryOne<GroupRow>(
-        TABLE_NAME,
-        "group_id, group_name, contact_number, isActive",
-        { column: "group_id", value: groupId }
-      );
+    const row = this.db
+      .prepare(
+        "SELECT group_id, group_name, contact_number, is_active FROM premium_groups WHERE group_id = ?"
+      )
+      .get(groupId) as GroupRow | undefined;
 
-      if (!row) {
-        return null;
-      }
-
-      return this.toGroup(row);
-    } catch (error) {
-      log("warn", "Failed to load group from Postgres", {
-        groupId,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      return null;
-    }
+    return row ? this.toGroup(row) : null;
   }
 
   async findByContactNumber(contactNumber: string): Promise<Group[]> {
-    try {
-      const rows = await this.postgres.queryMany<GroupRow>(
-        TABLE_NAME,
-        "group_id, group_name, contact_number, isActive",
-        { column: "contact_number", value: contactNumber }
-      );
+    const rows = this.db
+      .prepare(
+        "SELECT group_id, group_name, contact_number, is_active FROM premium_groups WHERE contact_number = ?"
+      )
+      .all(contactNumber) as unknown as GroupRow[];
 
-      return rows.map((row) => this.toGroup(row));
-    } catch (error) {
-      log("warn", "Failed to load groups from Postgres", {
-        contactNumber,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      return [];
-    }
+    return rows.map((row) => this.toGroup(row));
   }
 
   // Reactivates only when a different owner reclaims a lapsed group.
@@ -76,41 +63,22 @@ export class GroupRepository implements GroupStore {
       throw new GroupAlreadyRegisteredError(groupId);
     }
 
-    try {
-      await this.postgres.upsert(
-        TABLE_NAME,
-        {
-          group_id: groupId,
-          group_name: groupName,
-          contact_number: contactNumber,
-          isActive: true,
-        },
-        CONFLICT_COLUMN
-      );
-    } catch (error) {
-      log("error", "Failed to register group in Postgres", {
-        groupId,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      throw error;
-    }
+    this.db
+      .prepare(
+        `INSERT INTO premium_groups (group_id, group_name, contact_number, is_active)
+         VALUES (?, ?, ?, 1)
+         ON CONFLICT(group_id) DO UPDATE SET
+           group_name = excluded.group_name,
+           contact_number = excluded.contact_number,
+           is_active = 1`
+      )
+      .run(groupId, groupName, contactNumber);
   }
 
   async setActive(groupId: string, isActive: boolean): Promise<void> {
-    try {
-      await this.postgres.update(
-        TABLE_NAME,
-        { isActive },
-        { column: "group_id", value: groupId }
-      );
-    } catch (error) {
-      log("error", "Failed to update group active status in Postgres", {
-        groupId,
-        isActive,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      throw error;
-    }
+    this.db
+      .prepare("UPDATE premium_groups SET is_active = ? WHERE group_id = ?")
+      .run(isActive ? 1 : 0, groupId);
   }
 
   private toGroup(row: GroupRow): Group {
@@ -118,7 +86,7 @@ export class GroupRepository implements GroupStore {
       groupId: row.group_id,
       groupName: row.group_name,
       contactNumber: row.contact_number,
-      isActive: row.isActive,
+      isActive: row.is_active === 1,
     };
   }
 }

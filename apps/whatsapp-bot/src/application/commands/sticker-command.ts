@@ -6,19 +6,34 @@ import type {
 } from "../../domain/command";
 import { Rank } from "../../domain/user";
 import type { CommandDeps } from "../command-deps";
-import { validateMedia } from "../../lib/validation/media-validator";
+import {
+  normalizeMimeType,
+  validateMedia,
+} from "../../lib/validation/media-validator";
 import { log } from "../../lib/logging/logger";
+import { redactError, redactPhone } from "@bot-whatsapp/whatsapp";
+
+const EXTENSION_BY_MIME: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+};
 
 export class StickerCommand extends BaseCommand {
   readonly metadata: CommandMetadata = {
     name: "sticker",
     aliases: ["s", "stiker"],
     minRank: Rank.REGULAR,
-    description: "Convierte una imagen o video en sticker",
+    description: "Convierte una imagen, GIF o video en sticker",
     usage: "sticker (envía con imagen/video o responde a una)",
   };
 
-  constructor(private readonly deps: Pick<CommandDeps, "jobs" | "sender">) {
+  constructor(
+    private readonly deps: Pick<CommandDeps, "jobs" | "sender" | "tempFiles">
+  ) {
     super();
   }
 
@@ -50,16 +65,46 @@ export class StickerCommand extends BaseCommand {
       return { type: "error", userMessage: rejection };
     }
 
-    await this.deps.jobs.enqueue("sticker", {
-      messageId: context.message.id,
-      chatId: context.message.chatId,
-      userId: context.user.phoneNumber,
-      targetMessageId,
-    });
+    const chatId = context.message.chatId;
+    const messageId = context.message.id;
+
+    this.deps.jobs.enqueue(
+      "sticker",
+      async () => {
+        const media = await this.deps.sender.downloadMedia(targetMessageId);
+        if (!media) {
+          throw new Error("Media unavailable for sticker conversion");
+        }
+        const ext =
+          EXTENSION_BY_MIME[normalizeMimeType(media.mimeType)] ?? "bin";
+        const filePath = await this.deps.tempFiles.saveBuffer(
+          media.buffer,
+          ext
+        );
+        try {
+          await this.deps.sender.sendSticker(chatId, filePath, messageId);
+        } finally {
+          await this.deps.tempFiles.cleanup(filePath);
+        }
+      },
+      async (error) => {
+        log("error", "Sticker job failed", {
+          messageId,
+          error: redactError(error),
+        });
+        await this.deps.sender
+          .sendText(
+            chatId,
+            "❌ No pude crear el sticker. Intenta con otro archivo.",
+            messageId
+          )
+          .catch(() => {});
+      }
+    );
 
     log("info", "Sticker job scheduled", {
-      messageId: context.message.id,
-      userId: context.user.phoneNumber,
+      messageId,
+      userId: redactPhone(context.user.phoneNumber),
     });
 
     return {

@@ -1,7 +1,7 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { v4 as uuid } from "uuid";
 import type { TempStore } from "../../application/ports/temp-store";
 import { TEMP_FILE_TTL_MS } from "../../config/constants";
 import { log } from "../../lib/logging/logger";
@@ -29,7 +29,7 @@ export class TempFileStore implements TempStore {
   }
 
   getPath(extension: string): string {
-    return join(this.dir, `${uuid()}.${extension}`);
+    return join(this.dir, `${randomUUID()}.${extension}`);
   }
 
   async cleanup(filePath: string): Promise<void> {

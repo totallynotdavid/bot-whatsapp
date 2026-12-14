@@ -1,5 +1,7 @@
-import { LIMITS, SYNC_INTERVAL_MS } from "../../config/constants";
+import { LIMITS } from "../../config/constants";
 import { log } from "../logging/logger";
+
+const CLEANUP_INTERVAL_MS = 30_000;
 
 enum CircuitState {
   CLOSED = "CLOSED",
@@ -33,7 +35,7 @@ export function startCircuitBreakerCleanup(): void {
 
   cleanupIntervalId = setInterval(() => {
     cleanupStaleCircuits();
-  }, SYNC_INTERVAL_MS.MEMORY_CHECK);
+  }, CLEANUP_INTERVAL_MS);
 
   log("info", "Circuit breaker cleanup started");
 }

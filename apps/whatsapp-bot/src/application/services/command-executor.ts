@@ -1,3 +1,5 @@
+import type { FeatureRegistry } from "@bot-whatsapp/whatsapp/features";
+import { redactError } from "@bot-whatsapp/whatsapp";
 import type {
   CommandHandler,
   CommandContext,
@@ -15,7 +17,7 @@ import {
   MIN_COMMAND_SIMILARITY,
   MAX_COMMAND_SUGGESTIONS,
 } from "../../config/constants";
-import { MESSAGES } from "../../i18n/es";
+import { MESSAGES, formatFeatureDisabled } from "../../i18n/es";
 import { log } from "../../lib/logging/logger";
 
 export class CommandExecutor {
@@ -27,6 +29,7 @@ export class CommandExecutor {
     private readonly permissionChecker: PermissionChecker,
     private readonly groups: GroupStore,
     private readonly ownerNotifier: OwnerNotifier,
+    private readonly features: FeatureRegistry,
     private readonly commandPrefix: string
   ) {}
 
@@ -60,7 +63,7 @@ export class CommandExecutor {
     const handler = this.routeCommand(parsed.name);
 
     if (!handler) {
-      return this.handleUnknownCommand(parsed.name);
+      return this.handleUnknownCommand(parsed.name, message.chatId);
     }
 
     const user = await this.userService.getUser(message.senderId);
@@ -93,6 +96,18 @@ export class CommandExecutor {
       }
     }
 
+    if (
+      !this.features.isCommandEnabled(message.chatId, handler.metadata.name)
+    ) {
+      const feature = this.features.featureForCommand(handler.metadata.name);
+      return {
+        type: "error",
+        userMessage: formatFeatureDisabled(
+          feature?.title ?? handler.metadata.name
+        ),
+      };
+    }
+
     const context: CommandContext = {
       message,
       user,
@@ -105,8 +120,7 @@ export class CommandExecutor {
       log("error", "Command failed", {
         command: handler.metadata.name,
         messageId: message.id,
-        error: error instanceof Error ? error.message : String(error),
-        stack: error instanceof Error ? error.stack : undefined,
+        error: redactError(error),
       });
       void this.ownerNotifier.notify(error, message, handler.metadata.name);
       return { type: "error", userMessage: MESSAGES.errors.internalError };
@@ -137,8 +151,11 @@ export class CommandExecutor {
     return null;
   }
 
-  private handleUnknownCommand(commandName: string): CommandResult {
-    const suggestions = this.suggestSimilar(commandName);
+  private handleUnknownCommand(
+    commandName: string,
+    chatId: string
+  ): CommandResult {
+    const suggestions = this.suggestSimilar(commandName, chatId);
 
     let errorMessage = MESSAGES.errors.commandNotFound;
 
@@ -152,15 +169,22 @@ export class CommandExecutor {
     return { type: "error", userMessage: errorMessage };
   }
 
-  private suggestSimilar(commandName: string): string[] {
-    const allNames = [
-      ...this.commandsByName.keys(),
-      ...this.commandsByAlias.keys(),
-    ];
+  private suggestSimilar(commandName: string, chatId: string): string[] {
+    const enabledNames: string[] = [];
+    for (const [name] of this.commandsByName) {
+      if (this.features.isCommandEnabled(chatId, name)) {
+        enabledNames.push(name);
+      }
+    }
+    for (const [alias, canonical] of this.commandsByAlias) {
+      if (this.features.isCommandEnabled(chatId, canonical)) {
+        enabledNames.push(alias);
+      }
+    }
 
     const normalized = this.normalize(commandName);
 
-    return allNames
+    return enabledNames
       .map((name) => ({
         name,
         similarity: calculateSimilarity(normalized, name),

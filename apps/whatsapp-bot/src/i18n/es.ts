@@ -18,14 +18,16 @@ export const MESSAGES = {
       "Solo quien registró el grupo con /addgroup o el dueño del bot puede activar o desactivar el bot.",
     globalMessageRequired:
       "Proporciona el mensaje que deseas enviar: /global <mensaje>",
-    spotUnavailable: "El comando /spot no está disponible en este momento.",
     sayUnavailable: "El comando /say no está disponible en este momento.",
     sayTextTooLong: "Texto demasiado largo. Límite: 1000 caracteres.",
     kickAdminOnly:
-      "Solo los administradores del grupo pueden expulsar usuarios.",
-    editUnavailable: "El comando /edit no está disponible en este momento.",
-    editProcessingFailed:
-      "Algo no salió bien. ¿Estás seguro de que usaste el comando correctamente?",
+      "Solo los administradores del grupo pueden usar comandos de moderación.",
+    moderationSelfRefused: "No puedes moderarte a ti mismo.",
+    moderationBotRefused: "No puedo moderarme a mí mismo.",
+    featuresUsage: "Uso: /features o /features <on|off> <función>",
+    featuresToggleNotAllowed:
+      "Solo quien registró el grupo con /addgroup o el dueño del bot puede cambiar las funciones.",
+    rateLimited: "Estás enviando comandos muy rápido. Espera unos segundos.",
     texMissingCode: "Falta el código LaTeX.",
     texTooLong: "El código LaTeX es demasiado largo.",
     texCompileFailed: "Hubo un error al procesar el código LaTeX.",
@@ -38,7 +40,6 @@ export const MESSAGES = {
       "✅ Grupo registrado. Ya puedes usar los comandos en este grupo 🎉.\n\nUsa /help para ver la lista de comandos.",
     botOn: "🤖 El bot se ha activado para este grupo.",
     botOff: "🤖 El bot se ha desactivado para este grupo.",
-    cacheRefreshed: "🔄 Caché de usuarios limpiada correctamente.",
   },
 
   info: {
@@ -47,6 +48,7 @@ export const MESSAGES = {
     botAlreadyOff: "🤖 El bot ya está desactivado para este grupo.",
     subscriptionHeader: "📋 *Información de tu suscripción*",
     noSubscription: "No tienes una suscripción premium activa.",
+    featuresHeader: "⚙️ *Funciones del bot*",
   },
 } as const;
 
@@ -65,48 +67,28 @@ export function formatGlobalBroadcastResult(
   return `📢 Mensaje global enviado.\n✅ Entregado a ${succeeded} usuario(s).\n❌ Falló para ${failed} usuario(s).`;
 }
 
-export function formatSayVoiceUsed(voiceName: string, invalid: boolean) {
-  const used = `Voz utilizada: ${voiceName}`;
-  return invalid ? `Voz inválida. Usando voz aleatoria.\n${used}` : used;
+export function formatSayVoiceUsed(voiceName: string): string {
+  return `Voz utilizada: ${voiceName}`;
 }
 
-export function formatEditUnknownEffect(effectName: string): string {
-  return `¿Qué estás intentando? No sé qué quieres decir con "${effectName}".`;
+export function formatFeatureDisabled(featureTitle: string): string {
+  return `La función "${featureTitle}" está desactivada en este chat.`;
 }
 
-export function formatEditWrongAvatarCount(
-  effectName: string,
-  required: number
-): string {
-  const noun = required === 1 ? "mención" : "menciones";
-  return `${effectName} requiere exactamente ${required} ${noun}.`;
+export function formatFeatureNotFound(key: string): string {
+  return `Función no encontrada: ${key}`;
 }
 
-export function formatEditMinAvatarCount(effectName: string): string {
-  return `${effectName} requiere al menos 1 mención.`;
+export function formatFeatureUpdated(title: string, enabled: boolean): string {
+  return `${enabled ? "✅" : "⛔"} ${title}: ${enabled ? "activada" : "desactivada"}.`;
 }
 
-export function formatEditMissingNumber(effectName: string): string {
-  return `Debes indicar un número válido para ${effectName}, por ejemplo: /edit ${effectName.toLowerCase()} @usuario 5`;
+export function formatModerationWarned(warningCount: number): string {
+  return `⚠️ Usuario advertido (${warningCount}). Otra falta provocará la expulsión.`;
 }
 
-export function formatEditMissingText(effectName: string): string {
-  return `Debes indicar el texto para ${effectName}.`;
-}
-
-export function formatEditMissingCurrency(effectName: string): string {
-  return `Debes indicar una divisa para ${effectName}, por ejemplo: /edit ${effectName.toLowerCase()} @usuario USD`;
-}
-
-export function formatEditWrongNameCount(
-  effectName: string,
-  required: number
-): string {
-  return `${effectName} requiere exactamente ${required} nombres después de las menciones.`;
-}
-
-export function formatEditCaption(isGif: boolean): string {
-  return `Aquí está ${isGif ? "el GIF" : "la imagen"}.`;
+export function formatModerationDailyCap(limit: number): string {
+  return `Se alcanzó el límite diario de expulsiones en este grupo (${limit}).`;
 }
 
 export function formatSubscriptionInfo(user: User, groups: Group[]): string {

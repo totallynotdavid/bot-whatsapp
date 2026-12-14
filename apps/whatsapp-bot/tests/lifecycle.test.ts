@@ -8,14 +8,7 @@ import { loadTestConfig } from "./fixtures";
 
 loadTestConfig();
 
-const SHUTDOWN_ORDER = [
-  "receiver",
-  "workers",
-  "queues",
-  "redis",
-  "annas browser",
-  "transport",
-];
+const SHUTDOWN_ORDER = ["receiver", "queue", "database", "transport"];
 
 function recordingTargets(calls: string[], failing?: string): ShutdownTargets {
   const step = (name: string) => async () => {
@@ -27,13 +20,17 @@ function recordingTargets(calls: string[], failing?: string): ShutdownTargets {
       stopReceiving: step("receiver"),
       disconnect: step("transport"),
     },
-    jobQueues: { stopWorkers: step("workers"), close: step("queues") },
-    redis: { close: step("redis") },
-    annasClient: { close: step("annas browser") },
+    jobQueue: { stop: step("queue") },
+    db: {
+      close: () => {
+        calls.push("database");
+        if (failing === "database") throw new Error("database failed");
+      },
+    },
   };
 }
 
-test("shutdown stops intake, drains workers, then closes queues, redis and the browsers", async () => {
+test("shutdown stops intake, drains job queue, closes database and disconnects transport", async () => {
   const calls: string[] = [];
 
   await stop(recordingTargets(calls));
@@ -54,15 +51,10 @@ test.each(SHUTDOWN_ORDER)(
 
 function recordingContainer(calls: string[]): Container {
   return {
-    redis: {} as Container["redis"],
-    annasClient: {} as Container["annasClient"],
+    db: {} as Container["db"],
+    jobQueue: {} as Container["jobQueue"],
     messageProcessor: {} as Container["messageProcessor"],
-    commandPrefix: "!",
-    jobQueues: {
-      startWorkers: () => {
-        calls.push("workers");
-      },
-    } as unknown as Container["jobQueues"],
+    commandPrefix: "/",
     transport: {
       onClose: () => {
         calls.push("onClose");
@@ -77,17 +69,15 @@ function recordingContainer(calls: string[]): Container {
   };
 }
 
-test("start listens for messages and for the session ending, connects, then starts job workers", async () => {
+test("start listens for messages and for the session ending, then connects", async () => {
   const calls: string[] = [];
 
   await start(recordingContainer(calls), async () => {});
   stopCircuitBreakerCleanup();
 
-  expect(calls).toEqual(["onClose", "onMessage", "connect", "workers"]);
+  expect(calls).toEqual(["onClose", "onMessage", "connect"]);
 });
 
-// Each case runs the app in a child process, since process.exit cannot be
-// observed from inside the test runner.
 function runUntilExit(...triggers: string[]) {
   const result = spawnSync(
     process.execPath,

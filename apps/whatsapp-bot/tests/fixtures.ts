@@ -1,15 +1,16 @@
 import { existsSync, readFileSync } from "node:fs";
-import type { PostgresClient } from "../src/infrastructure/database/postgres";
-import type { RedisClient } from "../src/infrastructure/database/redis";
-import type { BookData, BookInfo } from "../src/domain/book";
-import type { MediaInfo } from "@bot-whatsapp/whatsapp";
-import type { JobName, JobPayload } from "../src/domain/job";
+import type {
+  DownloadedMedia,
+  MediaInfo,
+  MessageSender,
+} from "@bot-whatsapp/whatsapp";
+import { FeatureRegistry } from "@bot-whatsapp/whatsapp/features";
+import { ModerationGuard } from "@bot-whatsapp/whatsapp/moderation";
+import { BoundedQueue } from "@bot-whatsapp/whatsapp/runtime";
+import { openDatabase, type DatabaseSync } from "@bot-whatsapp/whatsapp/sqlite";
 import type { CommandHandler } from "../src/domain/command";
-import { CacheRepository } from "../src/infrastructure/database/repositories/cache-repository";
-import type { BookCatalog } from "../src/application/ports/book-catalog";
-import type { JobScheduler } from "../src/application/ports/job-scheduler";
-import type { DownloadedMedia, MessageSender } from "@bot-whatsapp/whatsapp";
 import type { Message } from "../src/domain/message";
+import { APP_FEATURES } from "../src/application/features";
 import { UserRepository } from "../src/infrastructure/database/repositories/user-repository";
 import { GroupRepository } from "../src/infrastructure/database/repositories/group-repository";
 import { PermissionChecker } from "../src/application/services/permission-checker";
@@ -20,95 +21,37 @@ import { loadConfig } from "../src/config";
 
 export const OWNER_PHONE = "51900000000";
 export const REGULAR_PHONE = "51922222222";
+export const BOT_SELF_PHONE = "51900000001";
 
 // Initializes config so logger.ts and code paths that log can run. Load once per test file.
 export function loadTestConfig(): void {
   loadConfig({
     OWNER_PHONE,
-    SUPABASE_URL: "https://example.supabase.co",
-    SUPABASE_KEY: "x".repeat(32),
+    DB_PATH: ":memory:",
   });
 }
 
 loadTestConfig();
 
-type PostgresFilter = { column: string; value: unknown };
-
-class FakePostgres implements Pick<
-  PostgresClient,
-  "queryOne" | "queryMany" | "upsert" | "update"
-> {
-  private readonly tables = new Map<string, Record<string, unknown>[]>();
-
-  private rows(table: string): Record<string, unknown>[] {
-    if (!this.tables.has(table)) this.tables.set(table, []);
-    return this.tables.get(table)!;
-  }
-
-  async queryOne<T>(
-    table: string,
-    _select: string,
-    filter?: PostgresFilter
-  ): Promise<T | null> {
-    const rows = this.rows(table);
-    const row = filter
-      ? rows.find((r) => r[filter.column] === filter.value)
-      : rows[0];
-    return (row as T) ?? null;
-  }
-
-  async queryMany<T>(
-    table: string,
-    _select: string,
-    filter?: PostgresFilter
-  ): Promise<T[]> {
-    const rows = this.rows(table);
-    return (
-      filter ? rows.filter((r) => r[filter.column] === filter.value) : rows
-    ) as T[];
-  }
-
-  async upsert(
-    table: string,
-    data: unknown,
-    conflictColumn: string
-  ): Promise<void> {
-    const record = data as Record<string, unknown>;
-    const rows = this.rows(table);
-    const idx = rows.findIndex(
-      (r) => r[conflictColumn] === record[conflictColumn]
-    );
-    if (idx >= 0) rows[idx] = { ...rows[idx], ...record };
-    else rows.push({ ...record });
-  }
-
-  async update(
-    table: string,
-    data: Record<string, unknown>,
-    filter: PostgresFilter
-  ): Promise<void> {
-    const row = this.rows(table).find((r) => r[filter.column] === filter.value);
-    if (row) Object.assign(row, data);
-  }
-
-  asPostgresClient(): PostgresClient {
-    return this as unknown as PostgresClient;
-  }
-}
-
 export class FakeWhatsAppSender implements MessageSender {
   toChatId(phoneNumber: string): string {
-    return `${phoneNumber}@c.us`;
+    return `${phoneNumber}@s.whatsapp.net`;
   }
 
+  selfId: string | null = BOT_SELF_PHONE;
   readonly sentTo: string[] = [];
   // Texts and media in the order they were sent.
   readonly sendLog: string[] = [];
-  readonly picUrls = new Map<string, string>();
   readonly groupMembers = new Map<string, Set<string>>();
   readonly groupAdmins = new Map<string, Set<string>>();
   readonly mediaInfos = new Map<string, MediaInfo>();
+  readonly mediaBuffers = new Map<string, Buffer>();
+  readonly sentStickers: string[] = [];
   private readonly failFor = new Set<string>();
+
+  getSelfId(): string | null {
+    return this.selfId;
+  }
 
   // Removal rejects for anyone who is not currently a member, as it does for
   // the real sender when the bot cannot remove that participant.
@@ -126,11 +69,17 @@ export class FakeWhatsAppSender implements MessageSender {
     return this.mediaInfos.get(messageId) ?? null;
   }
 
-  async downloadMedia(): Promise<DownloadedMedia | null> {
-    return null;
+  async downloadMedia(messageId: string): Promise<DownloadedMedia | null> {
+    const info = this.mediaInfos.get(messageId);
+    const buffer = this.mediaBuffers.get(messageId);
+    if (!info || !buffer) return null;
+    return { buffer, sizeBytes: buffer.length, mimeType: info.mimeType };
   }
 
-  async sendSticker(): Promise<void> {}
+  async sendSticker(chatId: string, filePath: string): Promise<void> {
+    this.sentStickers.push(`${chatId}:${filePath}`);
+    this.sendLog.push(`sticker: ${chatId}`);
+  }
 
   async sendReaction(): Promise<void> {}
 
@@ -144,10 +93,6 @@ export class FakeWhatsAppSender implements MessageSender {
     }
     this.sentTo.push(chatId);
     this.sendLog.push(`text: ${text}`);
-  }
-
-  async getProfilePicUrl(chatId: string): Promise<string | null> {
-    return this.picUrls.get(chatId) ?? null;
   }
 
   readonly sentMedia: SentMedia[] = [];
@@ -187,178 +132,32 @@ export interface SentMedia {
   readonly content: string | null;
 }
 
-export interface FakeMedia {
-  readonly mimetype: string;
-  readonly content: string;
-}
-
-// A MessageSender fake that mirrors what a real transport does with files on
-// disk (sendMedia/sendSticker take a path, so events are read back off it).
-// Used where a test drives the job pipeline end to end and needs to see
-// delivery events and download counts, not just the higher-level
-// FakeWhatsAppSender spies.
-export class FakeMessageSender implements MessageSender {
-  readonly events: string[] = [];
-  readonly media = new Map<string, FakeMedia>();
-  downloads = 0;
-  downloadDelayMs = 0;
-  failDownloads = 0;
-  sendAttempts = 0;
-  failSends = 0;
-
-  toChatId(phoneNumber: string): string {
-    return `${phoneNumber}@c.us`;
-  }
-
-  async getMediaInfo(messageId: string): Promise<MediaInfo | null> {
-    const media = this.media.get(messageId);
-    if (!media) return null;
-    return {
-      sizeBytes: Buffer.byteLength(media.content),
-      mimeType: media.mimetype,
-    };
-  }
-
-  async downloadMedia(messageId: string): Promise<DownloadedMedia | null> {
-    const media = this.media.get(messageId);
-    if (!media) return null;
-
-    this.downloads++;
-    if (this.downloadDelayMs > 0) {
-      await new Promise((resolve) => setTimeout(resolve, this.downloadDelayMs));
-    }
-    if (this.failDownloads > 0) {
-      this.failDownloads--;
-      throw new Error("simulated download failure");
-    }
-
-    const buffer = Buffer.from(media.content);
-    return { buffer, sizeBytes: buffer.length, mimeType: media.mimetype };
-  }
-
-  async sendText(
-    chatId: string,
-    text: string,
-    replyToMessageId?: string
-  ): Promise<void> {
-    this.recordSend(`text to ${chatId} re ${replyToMessageId}: ${text}`);
-  }
-
-  async sendMedia(
-    chatId: string,
-    filePath: string,
-    caption?: string,
-    replyToMessageId?: string,
-    sendAudioAsVoice?: boolean
-  ): Promise<void> {
-    const body = readFileSync(filePath, "utf8");
-    this.recordSend(
-      `media to ${chatId} re ${replyToMessageId}: ${body} caption=${caption} voice=${sendAudioAsVoice ?? false}`
-    );
-  }
-
-  async sendSticker(
-    chatId: string,
-    filePath: string,
-    replyToMessageId?: string
-  ): Promise<void> {
-    const body = readFileSync(filePath, "utf8");
-    this.recordSend(`sticker to ${chatId} re ${replyToMessageId}: ${body}`);
-  }
-
-  async sendReaction(): Promise<void> {}
-
-  async removeParticipant(): Promise<void> {}
-
-  async isGroupAdmin(): Promise<boolean> {
-    return false;
-  }
-
-  async getProfilePicUrl(): Promise<string | null> {
-    return null;
-  }
-
-  private recordSend(event: string): void {
-    this.sendAttempts++;
-    if (this.failSends > 0) {
-      this.failSends--;
-      throw new Error("simulated send failure");
-    }
-    this.events.push(event);
-  }
-}
-
-export interface QueuedJob {
-  readonly name: JobName;
-  readonly payload: unknown;
-}
-
-export class FakeJobScheduler implements JobScheduler {
-  readonly jobs: QueuedJob[] = [];
-
-  async enqueue<N extends JobName>(
-    name: N,
-    payload: JobPayload<N>
-  ): Promise<void> {
-    this.jobs.push({ name, payload });
-  }
-}
-
-// TTLs are ignored: no test here depends on expiry.
-export class FakeRedis implements Pick<RedisClient, "get" | "set" | "delete"> {
-  private readonly values = new Map<string, string>();
-
-  async get<T>(key: string): Promise<T | null> {
-    const raw = this.values.get(key);
-    return raw === undefined ? null : (JSON.parse(raw) as T);
-  }
-
-  async set(key: string, value: unknown, _ttlSeconds: number): Promise<void> {
-    this.values.set(key, JSON.stringify(value));
-  }
-
-  async delete(key: string): Promise<void> {
-    this.values.delete(key);
-  }
-
-  asCacheRepository(): CacheRepository {
-    return new CacheRepository(this as unknown as RedisClient);
-  }
-}
-
-export class FakeAnnasArchiveClient implements BookCatalog {
-  readonly searches: string[] = [];
-  readonly bookInfoRequests: string[] = [];
-  results: BookData[] = [];
-  bookInfos = new Map<string, BookInfo>();
-
-  async searchBooks(query: string, _limit = 5): Promise<BookData[]> {
-    this.searches.push(query);
-    return this.results;
-  }
-
-  async getBookInfo(url: string): Promise<BookInfo | null> {
-    this.bookInfoRequests.push(url);
-    return this.bookInfos.get(url) ?? null;
-  }
-}
-
 export interface BotDeps {
-  readonly postgres: PostgresClient;
+  readonly db: DatabaseSync;
   readonly userRepo: UserRepository;
   readonly groupRepo: GroupRepository;
   readonly userService: UserService;
+  readonly features: FeatureRegistry;
+  readonly moderation: ModerationGuard;
+  readonly jobs: BoundedQueue;
   readonly executor: CommandExecutor;
   readonly sender: FakeWhatsAppSender;
 }
 
-// Wires services; tests inject commands to register.
+// Wires services over an in-memory SQLite database; tests inject commands to register.
 export function makeBot(
   commands: (deps: BotDeps) => readonly CommandHandler[] = () => []
-) {
-  const postgres = new FakePostgres().asPostgresClient();
-  const userRepo = new UserRepository(postgres);
-  const groupRepo = new GroupRepository(postgres);
+): BotDeps {
+  const db = openDatabase(":memory:");
+  const userRepo = new UserRepository(db);
+  const groupRepo = new GroupRepository(db);
+  const features = new FeatureRegistry(db, APP_FEATURES);
+  const moderation = new ModerationGuard(db);
+  const jobs = new BoundedQueue({
+    concurrency: 2,
+    maxAttempts: 1,
+    backoffMs: 0,
+  });
   const permissionChecker = new PermissionChecker(OWNER_PHONE);
   const userService = new UserService(userRepo, OWNER_PHONE);
   const sender = new FakeWhatsAppSender();
@@ -367,14 +166,18 @@ export function makeBot(
     permissionChecker,
     groupRepo,
     new OwnerNotifier(sender, OWNER_PHONE),
+    features,
     "/"
   );
 
   const deps: BotDeps = {
-    postgres,
+    db,
     userRepo,
     groupRepo,
     userService,
+    features,
+    moderation,
+    jobs,
     executor,
     sender,
   };
@@ -406,7 +209,7 @@ export function dm(
 ): Message {
   return makeMessage({
     senderId,
-    chatId: `${senderId}@c.us`,
+    chatId: `${senderId}@s.whatsapp.net`,
     isGroup: false,
     body,
     ...extra,

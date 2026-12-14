@@ -1,3 +1,4 @@
+import { redactError } from "@bot-whatsapp/whatsapp";
 import { BaseCommand } from "./base-command";
 import type {
   CommandMetadata,
@@ -6,7 +7,11 @@ import type {
 } from "../../domain/command";
 import { Rank } from "../../domain/user";
 import type { CommandDeps } from "../command-deps";
-import { MESSAGES } from "../../i18n/es";
+import {
+  MESSAGES,
+  formatModerationDailyCap,
+  formatModerationWarned,
+} from "../../i18n/es";
 import { log } from "../../lib/logging/logger";
 
 export class KickCommand extends BaseCommand {
@@ -14,14 +19,16 @@ export class KickCommand extends BaseCommand {
     name: "kick",
     aliases: ["ban", "expulsar"],
     minRank: Rank.REGULAR,
-    description: "Expulsa a un usuario del grupo",
-    usage: "kick (responde o menciona al usuario)",
+    description: "Advierte o expulsa a un usuario del grupo",
+    usage: "kick (responde o menciona al usuario) [motivo]",
     // Who may kick is decided by WhatsApp group roles, not by bot
     // subscriptions.
     requiresActiveGroup: false,
   };
 
-  constructor(private readonly deps: Pick<CommandDeps, "sender">) {
+  constructor(
+    private readonly deps: Pick<CommandDeps, "sender" | "moderation">
+  ) {
     super();
   }
 
@@ -56,20 +63,61 @@ export class KickCommand extends BaseCommand {
       };
     }
 
-    if (targetUserId === context.user.phoneNumber) {
+    const reason = context.args.join(" ").trim() || "moderator removal";
+    const decision = this.deps.moderation.evaluateRemoval({
+      chatId,
+      targetId: targetUserId,
+      issuerId: context.user.phoneNumber,
+      selfId: this.deps.sender.getSelfId(),
+      reason,
+    });
+
+    if (decision.action === "refuse") {
+      if (decision.reason === "bot") {
+        return {
+          type: "error",
+          userMessage: MESSAGES.errors.moderationBotRefused,
+        };
+      }
+      if (decision.reason === "self") {
+        return {
+          type: "error",
+          userMessage: MESSAGES.errors.moderationSelfRefused,
+        };
+      }
+      return {
+        type: "error",
+        userMessage: formatModerationDailyCap(decision.limit ?? 2),
+      };
+    }
+
+    if (decision.action === "warn") {
       return {
         type: "text",
-        content: "Buen intento. 😏",
+        content: formatModerationWarned(decision.warningCount),
       };
     }
 
     try {
       await this.deps.sender.removeParticipant(chatId, targetUserId);
+      this.deps.moderation.recordRemovalResult({
+        chatId,
+        targetId: targetUserId,
+        issuerId: context.user.phoneNumber,
+        reason,
+        succeeded: true,
+      });
     } catch (error) {
+      this.deps.moderation.recordRemovalResult({
+        chatId,
+        targetId: targetUserId,
+        issuerId: context.user.phoneNumber,
+        reason,
+        succeeded: false,
+      });
       log("error", "Failed to remove participant", {
         chatId,
-        userId: targetUserId,
-        error: error instanceof Error ? error.message : String(error),
+        error: redactError(error),
       });
       return {
         type: "error",

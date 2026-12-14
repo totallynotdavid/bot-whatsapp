@@ -5,7 +5,6 @@ import type {
   CommandResult,
 } from "../../domain/command";
 import { Rank } from "../../domain/user";
-import { VOICES, findVoice } from "../../domain/voice";
 import type { CommandDeps } from "../command-deps";
 import { MESSAGES, formatSayVoiceUsed } from "../../i18n/es";
 
@@ -16,11 +15,14 @@ export class SayCommand extends BaseCommand {
     name: "say",
     aliases: [],
     minRank: Rank.REGULAR,
-    description: "Convierte texto en una nota de voz en español",
+    description: "Convierte texto en una nota de voz",
     usage: "say [-voz] <texto> (o responde a un mensaje)",
   };
 
-  constructor(private readonly deps: Pick<CommandDeps, "speech">) {
+  constructor(
+    private readonly deps: Pick<CommandDeps, "speech">,
+    private readonly defaultVoice = "alloy"
+  ) {
     super();
   }
 
@@ -42,10 +44,7 @@ export class SayCommand extends BaseCommand {
       return { type: "error", userMessage: MESSAGES.errors.sayTextTooLong };
     }
 
-    const requested = voiceArg ? findVoice(voiceArg.slice(1)) : undefined;
-    const voice =
-      requested ?? VOICES[Math.floor(Math.random() * VOICES.length)]!;
-
+    const voice = voiceArg ? voiceArg.slice(1) : this.defaultVoice;
     const filePath = await this.deps.speech.synthesize(text, voice);
 
     return {
@@ -53,10 +52,7 @@ export class SayCommand extends BaseCommand {
       filePath,
       sendAudioAsVoice: true,
       deleteAfterSend: true,
-      followUpText: formatSayVoiceUsed(
-        voice.name,
-        voiceArg !== null && !requested
-      ),
+      followUpText: formatSayVoiceUsed(voice),
     };
   }
 }

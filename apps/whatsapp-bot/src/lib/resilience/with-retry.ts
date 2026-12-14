@@ -41,8 +41,8 @@ export function withRetry(sender: MessageSender): MessageSender {
     sendReaction: sender.sendReaction.bind(sender),
     removeParticipant: sender.removeParticipant.bind(sender),
     isGroupAdmin: sender.isGroupAdmin.bind(sender),
+    getSelfId: sender.getSelfId.bind(sender),
     getMediaInfo: sender.getMediaInfo.bind(sender),
     downloadMedia: sender.downloadMedia.bind(sender),
-    getProfilePicUrl: sender.getProfilePicUrl.bind(sender),
   };
 }

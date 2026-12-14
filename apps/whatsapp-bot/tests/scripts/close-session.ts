@@ -1,9 +1,3 @@
-// Run by lifecycle.test.ts as a child process: process.exit cannot be observed
-// from inside the test runner. Starts the app the way main.ts does, prints
-// each shutdown step, then fires the triggers named by the arguments in
-// order: "close" (the transport reports its session ended) and "signal"
-// (SIGTERM). The 5s timer exits 0, so a lifecycle that does not exit on its
-// own fails the test by exit status.
 import {
   createShutdown,
   setupGracefulShutdown,
@@ -21,15 +15,14 @@ const step = (name: string) => async () => {
 let closeSession: (error: Error) => void = () => {};
 
 const container = {
-  redis: { close: step("redis") },
-  annasClient: { close: step("annas browser") },
-  messageProcessor: {},
-  commandPrefix: "!",
-  jobQueues: {
-    startWorkers: () => {},
-    stopWorkers: step("workers"),
-    close: step("queues"),
+  db: {
+    close: () => {
+      console.log("step:database");
+    },
   },
+  jobQueue: { stop: step("queue") },
+  messageProcessor: {},
+  commandPrefix: "/",
   transport: {
     onMessage: () => {},
     connect: async () => {},

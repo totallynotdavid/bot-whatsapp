@@ -25,28 +25,25 @@ function setup() {
 }
 
 async function addPremium(
-  postgres: BotDeps["postgres"],
+  userRepo: BotDeps["userRepo"],
   phoneNumber: string,
   expiresInMs: number
 ): Promise<void> {
-  await postgres.upsert(
-    "paid_users",
-    {
-      phone_number: phoneNumber,
-      premium_expiry: new Date(Date.now() + expiresInMs).toISOString(),
-      customer_name: "Tester",
-    },
-    "phone_number"
-  );
+  await userRepo.upsertPremiumUser({
+    phoneNumber,
+    name: "Tester",
+    rank: Rank.PREMIUM,
+    premiumExpiresAt: new Date(Date.now() + expiresInMs),
+  });
 }
 
-const addActivePremium = (postgres: BotDeps["postgres"], phone: string) =>
-  addPremium(postgres, phone, 86_400_000);
+const addActivePremium = (userRepo: BotDeps["userRepo"], phone: string) =>
+  addPremium(userRepo, phone, 86_400_000);
 
 describe("/global command", () => {
   test("a non-owner is rejected before any send happens", async () => {
-    const { executor, postgres, sender } = setup();
-    await addActivePremium(postgres, ACTIVE_1);
+    const { executor, userRepo, sender } = setup();
+    await addActivePremium(userRepo, ACTIVE_1);
 
     const result = await executor.execute(
       dm(REGULAR_PHONE, "/global hola a todos")
@@ -60,10 +57,10 @@ describe("/global command", () => {
   });
 
   test("the owner broadcasts only to currently active premium users, skipping a lapsed one", async () => {
-    const { executor, postgres, sender } = setup();
-    await addActivePremium(postgres, ACTIVE_1);
-    await addActivePremium(postgres, ACTIVE_2);
-    await addPremium(postgres, LAPSED, -86_400_000);
+    const { executor, userRepo, sender } = setup();
+    await addActivePremium(userRepo, ACTIVE_1);
+    await addActivePremium(userRepo, ACTIVE_2);
+    await addPremium(userRepo, LAPSED, -86_400_000);
 
     vi.useFakeTimers();
     try {
@@ -75,7 +72,7 @@ describe("/global command", () => {
       const result = await resultPromise;
 
       expect(sender.sentTo.sort()).toEqual(
-        [`${ACTIVE_1}@c.us`, `${ACTIVE_2}@c.us`].sort()
+        [`${ACTIVE_1}@s.whatsapp.net`, `${ACTIVE_2}@s.whatsapp.net`].sort()
       );
       expect(result).toEqual({
         type: "text",
@@ -87,10 +84,10 @@ describe("/global command", () => {
   });
 
   test("a send failure for one recipient is counted without aborting the rest of the broadcast", async () => {
-    const { executor, postgres, sender } = setup();
-    await addActivePremium(postgres, ACTIVE_1);
-    await addActivePremium(postgres, ACTIVE_2);
-    sender.failNext(`${ACTIVE_1}@c.us`);
+    const { executor, userRepo, sender } = setup();
+    await addActivePremium(userRepo, ACTIVE_1);
+    await addActivePremium(userRepo, ACTIVE_2);
+    sender.failNext(`${ACTIVE_1}@s.whatsapp.net`);
 
     vi.useFakeTimers();
     try {
@@ -99,7 +96,7 @@ describe("/global command", () => {
       await vi.runAllTimersAsync();
       const result = await resultPromise;
 
-      expect(sender.sentTo).toEqual([`${ACTIVE_2}@c.us`]);
+      expect(sender.sentTo).toEqual([`${ACTIVE_2}@s.whatsapp.net`]);
       expect(result).toEqual({
         type: "text",
         content: formatGlobalBroadcastResult(1, 1),
@@ -110,9 +107,9 @@ describe("/global command", () => {
   });
 
   test("the broadcast delay actually elapses between sends", async () => {
-    const { executor, postgres, sender } = setup();
-    await addActivePremium(postgres, ACTIVE_1);
-    await addActivePremium(postgres, ACTIVE_2);
+    const { executor, userRepo, sender } = setup();
+    await addActivePremium(userRepo, ACTIVE_1);
+    await addActivePremium(userRepo, ACTIVE_2);
 
     vi.useFakeTimers();
     try {
@@ -120,15 +117,18 @@ describe("/global command", () => {
 
       // Let the first send resolve and the pacing delay get scheduled.
       await vi.advanceTimersByTimeAsync(0);
-      expect(sender.sentTo).toEqual([`${ACTIVE_1}@c.us`]);
+      expect(sender.sentTo).toEqual([`${ACTIVE_1}@s.whatsapp.net`]);
 
       // Just under the gap: the second send must not have happened yet.
       await vi.advanceTimersByTimeAsync(GLOBAL_BROADCAST_DELAY_MS - 1);
-      expect(sender.sentTo).toEqual([`${ACTIVE_1}@c.us`]);
+      expect(sender.sentTo).toEqual([`${ACTIVE_1}@s.whatsapp.net`]);
 
       // Crossing the gap lets the second send proceed.
       await vi.advanceTimersByTimeAsync(1);
-      expect(sender.sentTo).toEqual([`${ACTIVE_1}@c.us`, `${ACTIVE_2}@c.us`]);
+      expect(sender.sentTo).toEqual([
+        `${ACTIVE_1}@s.whatsapp.net`,
+        `${ACTIVE_2}@s.whatsapp.net`,
+      ]);
 
       const result = await resultPromise;
       expect(result).toEqual({

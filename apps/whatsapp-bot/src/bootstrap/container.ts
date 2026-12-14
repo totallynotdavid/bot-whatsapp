@@ -1,31 +1,22 @@
-import type {
-  Logger,
-  QrHandler,
-  WhatsAppTransport,
-} from "@bot-whatsapp/whatsapp";
+import type { WhatsAppTransport } from "@bot-whatsapp/whatsapp";
+import { FakeTransport } from "@bot-whatsapp/whatsapp/fake";
+import { FeatureRegistry } from "@bot-whatsapp/whatsapp/features";
+import { ModerationGuard } from "@bot-whatsapp/whatsapp/moderation";
+import { BoundedQueue, RateLimiter } from "@bot-whatsapp/whatsapp/runtime";
+import { openDatabase, type DatabaseSync } from "@bot-whatsapp/whatsapp/sqlite";
 import { renderQrToTerminal } from "@bot-whatsapp/whatsapp/terminal-qr";
+import { createBaileysTransport } from "@bot-whatsapp/whatsapp-baileys";
 import { getConfig } from "../config";
-import type { Config } from "../config/schema";
+import { RATE_LIMIT } from "../config/constants";
 import { log } from "../lib/logging/logger";
-import { RedisClient } from "../infrastructure/database/redis";
-import { PostgresClient } from "../infrastructure/database/postgres";
+import { withRetry } from "../lib/resilience/with-retry";
 import { UserRepository } from "../infrastructure/database/repositories/user-repository";
 import { GroupRepository } from "../infrastructure/database/repositories/group-repository";
-import { CacheRepository } from "../infrastructure/database/repositories/cache-repository";
-import { JobQueues } from "../infrastructure/queue/job-queues";
-import { stickerJob } from "../infrastructure/queue/jobs/sticker-job";
-import { spotifyJob } from "../infrastructure/queue/jobs/spotify-job";
-import { docsJob } from "../infrastructure/queue/jobs/docs-job";
-import { withRetry } from "../lib/resilience/with-retry";
 import { TempFileStore } from "../infrastructure/storage/temp-file-store";
-import { SpotifyClient } from "../infrastructure/external/spotify-client";
-import { AnnasArchiveClient } from "../infrastructure/external/annas-archive-client";
-import { ImgurClient } from "../infrastructure/external/imgur-client";
-import { DigImageEffects } from "../infrastructure/images/dig-image-effects";
-import { FfmpegConverter } from "../infrastructure/media/ffmpeg-converter";
-import { PollyTextToSpeech } from "../infrastructure/speech/polly-text-to-speech";
+import { OpenAiTextToSpeech } from "../infrastructure/speech/openai-text-to-speech";
 import { TypstLatexRenderer } from "../infrastructure/latex/typst-latex-renderer";
 import type { CommandDeps } from "../application/command-deps";
+import { APP_FEATURES } from "../application/features";
 import { createCommands } from "../application/commands";
 import { UserService } from "../application/services/user-service";
 import { PermissionChecker } from "../application/services/permission-checker";
@@ -37,81 +28,58 @@ import { ResponseBuilder } from "../presentation/response-builder";
 import { Acknowledgment } from "../presentation/acknowledgment";
 
 export interface Container {
-  redis: RedisClient;
-  jobQueues: JobQueues;
-  transport: WhatsAppTransport;
-  annasClient: AnnasArchiveClient;
-  messageProcessor: MessageProcessor;
-  commandPrefix: string;
+  readonly db: DatabaseSync;
+  readonly jobQueue: BoundedQueue;
+  readonly transport: WhatsAppTransport;
+  readonly messageProcessor: MessageProcessor;
+  readonly commandPrefix: string;
 }
 
-interface TransportOptions {
-  readonly logger: Logger;
-  readonly onQr: QrHandler;
+export interface BuildContainerOptions {
+  readonly repl?: boolean;
+  readonly dbPath?: string;
 }
 
-export interface TransportFactories {
-  wwebjs(
-    options: TransportOptions & { chromePath?: string }
-  ): Promise<WhatsAppTransport>;
-  baileys(options: TransportOptions): Promise<WhatsAppTransport>;
-}
+export const REPL_DEFAULT_GROUP_ID = "120363000000000001@g.us";
 
-// The only place that names a WhatsApp library: swapping WHATSAPP_TRANSPORT
-// swaps the adapter package, nothing else in the app.
-const adapterFactories: TransportFactories = {
-  async wwebjs(options) {
-    const { createWwebjsTransport } =
-      await import("@bot-whatsapp/whatsapp-wwebjs");
-    return createWwebjsTransport(options);
-  },
-  async baileys(options) {
-    const { createBaileysTransport } =
-      await import("@bot-whatsapp/whatsapp-baileys");
-    return createBaileysTransport(options);
-  },
-};
-
-export interface TransportOverrides {
-  readonly factories?: TransportFactories;
-  readonly renderQr?: QrHandler;
-}
-
-export async function createTransport(
-  config: Config,
-  {
-    factories = adapterFactories,
-    renderQr = renderQrToTerminal,
-  }: TransportOverrides = {}
-): Promise<WhatsAppTransport> {
-  const options = { logger: log, onQr: renderQr };
-  return config.WHATSAPP_TRANSPORT === "wwebjs"
-    ? factories.wwebjs({ ...options, chromePath: config.CHROME_PATH })
-    : factories.baileys(options);
-}
-
-export async function buildContainer(): Promise<Container> {
+export async function buildContainer(
+  options: BuildContainerOptions = {}
+): Promise<Container> {
   const config = getConfig();
+  const dbPath = options.dbPath ?? (options.repl ? ":memory:" : config.DB_PATH);
+  const db = openDatabase(dbPath);
 
-  const redis = new RedisClient(config.REDIS_HOST, config.REDIS_PORT);
-  const postgres = new PostgresClient(config.SUPABASE_URL, config.SUPABASE_KEY);
+  const transport: WhatsAppTransport = options.repl
+    ? new FakeTransport()
+    : createBaileysTransport({
+        authDir: config.BAILEYS_AUTH_DIR,
+        db,
+        logger: log,
+        onQr: renderQrToTerminal,
+      });
 
-  const transport = await createTransport(config);
-  // BullMQ retries job attempts; direct command replies use withRetry instead.
-  const jobSender = transport;
   const sender = withRetry(transport);
   const tempFiles = new TempFileStore();
   await tempFiles.initialize();
 
-  const users = new UserRepository(postgres);
-  const groups = new GroupRepository(postgres);
+  const users = new UserRepository(db);
+  const groups = new GroupRepository(db);
   const userService = new UserService(users, config.OWNER_PHONE);
+  const features = new FeatureRegistry(db, APP_FEATURES);
+  const moderation = new ModerationGuard(db);
 
-  const spotify = new SpotifyClient(
-    config.SPOTIFY_CLIENT_ID,
-    config.SPOTIFY_CLIENT_SECRET
-  );
-  const annasClient = new AnnasArchiveClient(config.CHROME_PATH);
+  if (options.repl) {
+    await groups.registerOrReactivate(
+      REPL_DEFAULT_GROUP_ID,
+      "REPL Demo",
+      config.OWNER_PHONE
+    );
+  }
+
+  const jobQueue = new BoundedQueue({
+    concurrency: config.MAX_CONCURRENT_JOBS,
+    maxAttempts: 2,
+  });
 
   const ownerNotifier = new OwnerNotifier(sender, config.OWNER_PHONE);
   const executor = new CommandExecutor(
@@ -119,17 +87,8 @@ export async function buildContainer(): Promise<Container> {
     new PermissionChecker(config.OWNER_PHONE),
     groups,
     ownerNotifier,
+    features,
     config.COMMAND_PREFIX
-  );
-
-  const jobQueues = new JobQueues(
-    { host: config.REDIS_HOST, port: config.REDIS_PORT },
-    {
-      sticker: stickerJob({ sender: jobSender, tempFiles }),
-      spotify: spotifyJob({ spotify, sender: jobSender, tempFiles }),
-      docs: docsJob({ annas: annasClient, sender: jobSender, tempFiles }),
-    },
-    sender
   );
 
   const deps: CommandDeps = {
@@ -138,41 +97,49 @@ export async function buildContainer(): Promise<Container> {
     users,
     userService,
     tempFiles,
-    searchCache: new CacheRepository(redis),
-    jobs: jobQueues,
-    books: annasClient,
-    tracks: spotify,
-    imageHost: new ImgurClient(config.IMGUR_CLIENT_ID),
-    effects: new DigImageEffects(),
-    converter: new FfmpegConverter(),
-    speech: new PollyTextToSpeech(
+    jobs: jobQueue,
+    speech: new OpenAiTextToSpeech(
       {
-        accessKeyId: config.AWS_ACCESS_KEY_ID,
-        secretAccessKey: config.AWS_SECRET_ACCESS_KEY,
-        region: config.AWS_REGION,
+        apiUrl: config.TTS_API_URL,
+        apiKey: config.TTS_API_KEY,
+        model: config.TTS_MODEL,
+        defaultVoice: config.TTS_VOICE,
       },
       tempFiles
     ),
     latex: new TypstLatexRenderer(),
+    features,
+    moderation,
     executor,
+    defaultTtsVoice: config.TTS_VOICE,
   };
   for (const command of createCommands(deps)) {
     executor.registerCommand(command);
   }
 
   const responseBuilder = new ResponseBuilder(sender, tempFiles);
+  const rateLimiter = new RateLimiter(
+    RATE_LIMIT.MAX_COMMANDS,
+    RATE_LIMIT.WINDOW_MS
+  );
   const messageProcessor = new MessageProcessor(
     executor,
     responseBuilder,
     new Acknowledgment(sender),
-    new ErrorHandler(responseBuilder, ownerNotifier)
+    new ErrorHandler(responseBuilder, ownerNotifier),
+    options.repl
+      ? undefined
+      : {
+          limiter: rateLimiter,
+          ownerPhone: config.OWNER_PHONE,
+          commandPrefix: config.COMMAND_PREFIX,
+        }
   );
 
   return {
-    redis,
-    jobQueues,
+    db,
+    jobQueue,
     transport,
-    annasClient,
     messageProcessor,
     commandPrefix: config.COMMAND_PREFIX,
   };
