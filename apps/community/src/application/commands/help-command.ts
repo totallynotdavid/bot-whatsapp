@@ -18,7 +18,7 @@ export class HelpCommand extends BaseCommand {
   };
 
   constructor(
-    private readonly deps: Pick<CommandDeps, "executor" | "features">
+    private readonly deps: Pick<CommandDeps, "catalog" | "features">
   ) {
     super();
   }
@@ -43,7 +43,7 @@ export class HelpCommand extends BaseCommand {
     userRank: Rank,
     chatId: string
   ): CommandResult {
-    const handler = this.deps.executor.getHandler(commandName);
+    const handler = this.deps.catalog.getHandler(commandName);
 
     if (
       !handler ||
@@ -66,7 +66,7 @@ export class HelpCommand extends BaseCommand {
   }
 
   private showAllCommands(userRank: Rank, chatId: string): CommandResult {
-    const allHandlers = this.deps.executor.getAllHandlers();
+    const allHandlers = this.deps.catalog.getAllHandlers();
 
     const visibleCommands = allHandlers
       .filter(

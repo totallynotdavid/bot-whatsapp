@@ -17,9 +17,9 @@ const fakeLatex: LatexRenderer = {
 };
 
 function setup() {
-  return makeBot(({ features, groupRepo, executor }) => [
+  return makeBot(({ features, groupRepo, catalog }) => [
     new FeaturesCommand({ features, groups: groupRepo }),
-    new HelpCommand({ executor, features }),
+    new HelpCommand({ catalog, features }),
     new TexCommand({ latex: fakeLatex, tempFiles: new TempFileStore() }),
   ]);
 }

@@ -1,3 +1,4 @@
+import { Bot } from "@bot-whatsapp/core";
 import type { Transport } from "@bot-whatsapp/transport";
 import { FakeTransport } from "@bot-whatsapp/transport/fake";
 import { FeatureRegistry } from "@bot-whatsapp/whatsapp/features";
@@ -10,7 +11,6 @@ import { createBaileysTransport } from "@bot-whatsapp/whatsapp-baileys";
 import { getConfig } from "../config";
 import { RATE_LIMIT } from "../config/constants";
 import { log } from "../lib/logging/logger";
-import { withRetry } from "../lib/resilience/with-retry";
 import { UserRepository } from "../infrastructure/database/repositories/user-repository";
 import { GroupRepository } from "../infrastructure/database/repositories/group-repository";
 import { TempFileStore } from "../infrastructure/storage/temp-file-store";
@@ -19,21 +19,19 @@ import { TypstLatexRenderer } from "../infrastructure/latex/typst-latex-renderer
 import type { CommandDeps } from "../application/command-deps";
 import { APP_FEATURES } from "../application/features";
 import { createCommands } from "../application/commands";
+import { createCommunityModule } from "../application/community-module";
+import { createCommunityHooks } from "../application/hooks";
+import type { Messaging } from "../application/ports/messaging";
+import { CommandCatalog } from "../application/services/command-catalog";
 import { UserService } from "../application/services/user-service";
 import { PermissionChecker } from "../application/services/permission-checker";
-import { CommandExecutor } from "../application/services/command-executor";
-import { MessageProcessor } from "../application/handlers/message-handler";
-import { ErrorHandler } from "../application/handlers/error-handler";
 import { OwnerNotifier } from "../application/services/owner-notifier";
-import { ResponseBuilder } from "../presentation/response-builder";
-import { Acknowledgment } from "../presentation/acknowledgment";
 
 export interface Container {
   readonly db: DatabaseSync;
   readonly jobQueue: BoundedQueue;
   readonly transport: Transport;
-  readonly messageProcessor: MessageProcessor;
-  readonly commandPrefix: string;
+  readonly bot: Bot;
 }
 
 export interface BuildContainerOptions {
@@ -58,7 +56,15 @@ export async function buildContainer(
       onQr: renderQrToTerminal,
     });
 
-  const messaging = withRetry(transport);
+  // Commands run only once the bot below has started.
+  const messaging: Messaging = {
+    send: (chat, content, replyTo) => bot.send({ chat, content, replyTo }),
+    download: (media) => transport.download(media),
+    parseChat: (input) => transport.parseChat(input),
+    reactions: transport.reactions,
+    groups: transport.groups,
+    contacts: transport.contacts,
+  };
   const tempFiles = new TempFileStore();
   await tempFiles.initialize();
 
@@ -81,16 +87,7 @@ export async function buildContainer(
     maxAttempts: 2,
   });
 
-  const ownerNotifier = new OwnerNotifier(messaging, config.OWNER_PHONE);
-  const executor = new CommandExecutor(
-    userService,
-    new PermissionChecker(config.OWNER_PHONE),
-    groups,
-    ownerNotifier,
-    features,
-    config.COMMAND_PREFIX
-  );
-
+  const catalog = new CommandCatalog();
   const deps: CommandDeps = {
     messaging,
     toSticker,
@@ -111,37 +108,43 @@ export async function buildContainer(
     latex: new TypstLatexRenderer(),
     features,
     moderation,
-    executor,
+    catalog,
     defaultTtsVoice: config.TTS_VOICE,
   };
-  for (const command of createCommands(deps)) {
-    executor.registerCommand(command);
+  const handlers = createCommands(deps);
+  for (const handler of handlers) {
+    catalog.add(handler);
   }
 
-  const responseBuilder = new ResponseBuilder(messaging, tempFiles);
-  const rateLimiter = new RateLimiter(
-    RATE_LIMIT.MAX_COMMANDS,
-    RATE_LIMIT.WINDOW_MS
-  );
-  const messageProcessor = new MessageProcessor(
-    executor,
-    responseBuilder,
-    new Acknowledgment(messaging.reactions),
-    new ErrorHandler(responseBuilder, ownerNotifier),
-    options.repl
-      ? undefined
-      : {
-          limiter: rateLimiter,
-          ownerPhone: config.OWNER_PHONE,
-          commandPrefix: config.COMMAND_PREFIX,
-        }
-  );
-
-  return {
-    db,
-    jobQueue,
-    transport,
-    messageProcessor,
-    commandPrefix: config.COMMAND_PREFIX,
+  const shared = {
+    userService,
+    ownerNotifier: new OwnerNotifier(messaging, config.OWNER_PHONE),
   };
+  const bot = new Bot({
+    transport,
+    db,
+    log,
+    prefix: config.COMMAND_PREFIX,
+    modules: [createCommunityModule(handlers, shared)],
+    hooks: createCommunityHooks({
+      ...shared,
+      catalog,
+      permissionChecker: new PermissionChecker(config.OWNER_PHONE),
+      groups,
+      features,
+      commandPrefix: config.COMMAND_PREFIX,
+      rateLimit: options.repl
+        ? undefined
+        : {
+            limiter: new RateLimiter(
+              RATE_LIMIT.MAX_COMMANDS,
+              RATE_LIMIT.WINDOW_MS
+            ),
+            ownerPhone: config.OWNER_PHONE,
+          },
+    }),
+    reactions: { working: "⏳", failed: "❌" },
+  });
+
+  return { db, jobQueue, transport, bot };
 }

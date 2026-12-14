@@ -82,7 +82,7 @@ test("a command that succeeds does not notify the owner", async () => {
     content: "done",
   });
 
-  expect(sentTo(transport)).toEqual([]);
+  expect(sentTo(transport)).toEqual([REGULAR_PHONE]);
 });
 
 test("a command that throws notifies the owner once with redacted sender and error", async () => {
@@ -91,14 +91,16 @@ test("a command that throws notifies the owner once with redacted sender and err
 
   const result = await executor.execute(dm(REGULAR_PHONE, "/boom"));
 
-  await vi.waitFor(() => expect(sentTo(transport)).toEqual([OWNER_PHONE]));
+  const toOwner = () =>
+    transport.sent.filter((send) => send.chat.id === OWNER_PHONE);
+  await vi.waitFor(() => expect(toOwner()).toHaveLength(1));
   await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(sentTo(transport)).toEqual([OWNER_PHONE]);
+  expect(toOwner()).toHaveLength(1);
   expect(result).toEqual({
     type: "error",
     userMessage: MESSAGES.errors.internalError,
   });
-  const notice = JSON.stringify(transport.sent[0]!.content);
+  const notice = JSON.stringify(toOwner()[0]!.content);
   expect(notice).toContain("Comando: boom");
   expect(notice).toContain("Usuario: ***2222");
   expect(notice).toContain("Error: Error");
@@ -123,5 +125,5 @@ test("when the owner notification fails, the user still gets the error reply and
       errorOutput.mock.calls.map(([line]) => JSON.parse(String(line)).message)
     ).toContain("Failed to notify owner")
   );
-  expect(sentTo(transport)).toEqual([]);
+  expect(sentTo(transport)).toEqual([REGULAR_PHONE]);
 });

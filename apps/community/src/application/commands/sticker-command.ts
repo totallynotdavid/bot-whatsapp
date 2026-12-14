@@ -65,20 +65,7 @@ export class StickerCommand extends BaseCommand {
     this.deps.jobs.enqueue(
       "sticker",
       () => this.sendSticker(media, request),
-      async (error) => {
-        log("error", "Sticker job failed", {
-          messageId: request.id,
-          error: redactError(error),
-        });
-        await this.deps.messaging.send(
-          request.chat,
-          {
-            kind: "text",
-            text: "❌ No pude crear el sticker. Intenta con otro archivo.",
-          },
-          request
-        );
-      }
+      (error) => this.reportFailure(request, redactError(error))
     );
 
     log("info", "Sticker job scheduled", {
@@ -106,8 +93,27 @@ export class StickerCommand extends BaseCommand {
       { kind: "sticker", file: { source: webp, mimeType: "image/webp" } },
       request
     );
-    if (outcome.kind !== "sent") {
-      throw new Error(`Sticker was not sent: ${outcome.reason}`);
+    // The outbox retries sends. Throwing here would make the job send again.
+    if (outcome.kind !== "sent" && outcome.kind !== "queued") {
+      await this.reportFailure(request, outcome.reason);
     }
+  }
+
+  private async reportFailure(
+    request: MessageRef,
+    reason: string
+  ): Promise<void> {
+    log("error", "Sticker job failed", {
+      messageId: request.id,
+      error: reason,
+    });
+    await this.deps.messaging.send(
+      request.chat,
+      {
+        kind: "text",
+        text: "❌ No pude crear el sticker. Intenta con otro archivo.",
+      },
+      request
+    );
   }
 }

@@ -8,7 +8,7 @@ import type { LatexRenderer } from "./ports/latex-renderer";
 import type { TempStore } from "./ports/temp-store";
 import type { TextToSpeech } from "./ports/text-to-speech";
 import type { UserStore } from "./ports/user-store";
-import type { CommandExecutor } from "./services/command-executor";
+import type { CommandCatalog } from "./services/command-catalog";
 import type { UserService } from "./services/user-service";
 
 export interface CommandDeps {
@@ -23,6 +23,6 @@ export interface CommandDeps {
   readonly latex: LatexRenderer;
   readonly features: FeatureRegistry;
   readonly moderation: ModerationGuard;
-  readonly executor: CommandExecutor;
+  readonly catalog: Pick<CommandCatalog, "getHandler" | "getAllHandlers">;
   readonly defaultTtsVoice?: string;
 }

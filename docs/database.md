@@ -23,7 +23,7 @@ created automatically on first run.
   failure audit rows
   ([`sqlite-event-log.ts`](../apps/library/src/infrastructure/sqlite/sqlite-event-log.ts)).
 
-## Core tables (`@bot-whatsapp/core`, used by `apps/library`)
+## Core tables (`@bot-whatsapp/core`, both apps)
 
 - `core_inbox` (`channel`, `chat_id`, `id`, `at`): Messages already run, kept
   seven days ([`inbox.ts`](../packages/core/src/inbox.ts)).

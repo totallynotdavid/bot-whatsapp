@@ -27,6 +27,10 @@ function setup() {
 const sentTo = (transport: BotDeps["transport"]) =>
   transport.sent.map((send) => send.chat.id);
 
+// Everything sent except the command's own reply to the owner.
+const broadcastTo = (transport: BotDeps["transport"]) =>
+  sentTo(transport).filter((id) => id !== OWNER_PHONE);
+
 async function addPremium(
   userRepo: BotDeps["userRepo"],
   phoneNumber: string,
@@ -56,7 +60,7 @@ describe("/global command", () => {
       type: "error",
       userMessage: formatPermissionDenied(Rank.OWNER),
     });
-    expect(transport.sent).toEqual([]);
+    expect(sentTo(transport)).toEqual([REGULAR_PHONE]);
   });
 
   test("the owner broadcasts only to currently active premium users, skipping a lapsed one", async () => {
@@ -74,7 +78,9 @@ describe("/global command", () => {
       await vi.runAllTimersAsync();
       const result = await resultPromise;
 
-      expect(sentTo(transport).sort()).toEqual([ACTIVE_1, ACTIVE_2].sort());
+      expect(broadcastTo(transport).sort()).toEqual(
+        [ACTIVE_1, ACTIVE_2].sort()
+      );
       expect(result).toEqual({
         type: "text",
         content: formatGlobalBroadcastResult(2, 0),
@@ -98,7 +104,7 @@ describe("/global command", () => {
       await vi.runAllTimersAsync();
       const result = await resultPromise;
 
-      expect(sentTo(transport)).toEqual([ACTIVE_2]);
+      expect(broadcastTo(transport)).toEqual([ACTIVE_2]);
       expect(result).toEqual({
         type: "text",
         content: formatGlobalBroadcastResult(1, 1),
@@ -119,15 +125,15 @@ describe("/global command", () => {
 
       // Let the first send resolve and the pacing delay get scheduled.
       await vi.advanceTimersByTimeAsync(0);
-      expect(sentTo(transport)).toEqual([ACTIVE_1]);
+      expect(broadcastTo(transport)).toEqual([ACTIVE_1]);
 
       // Just under the gap: the second send must not have happened yet.
       await vi.advanceTimersByTimeAsync(GLOBAL_BROADCAST_DELAY_MS - 1);
-      expect(sentTo(transport)).toEqual([ACTIVE_1]);
+      expect(broadcastTo(transport)).toEqual([ACTIVE_1]);
 
       // Crossing the gap lets the second send proceed.
       await vi.advanceTimersByTimeAsync(1);
-      expect(sentTo(transport)).toEqual([ACTIVE_1, ACTIVE_2]);
+      expect(broadcastTo(transport)).toEqual([ACTIVE_1, ACTIVE_2]);
 
       const result = await resultPromise;
       expect(result).toEqual({

@@ -6,16 +6,20 @@ code.
 
 ## From message to reply
 
-1. Baileys delivers each message whose body starts with `COMMAND_PREFIX` to
-   `MessageProcessor.process`. Other messages are skipped without conversion.
-2. `MessageProcessor` enforces the per-user sliding-window `RateLimiter` (owners
-   are exempt), reacts with ⏳, and calls `CommandExecutor.execute`.
-3. `CommandExecutor` parses the command, checks user rank, checks group
-   registration/activity when `requiresActiveGroup` applies, and checks
-   `FeatureRegistry.isCommandEnabled(chatId, command)`.
-4. The command returns `text`, `media`, `sticker`, `queued`, `error`, or `none`.
-5. `ResponseBuilder` sends the reply and clears ⏳.
-6. Unexpected exceptions are logged with `redactError` and reported to
+1. The transport hands each message to the [core](architecture.md#core) bot. The
+   bot reads it as a command when it starts with `COMMAND_PREFIX`, and runs it
+   once. For a known command it reacts with ⏳.
+2. The community [hooks](../apps/community/src/application/hooks.ts) enforce the
+   per-user sliding-window `RateLimiter` (owners are exempt), then check user
+   rank, group registration and activity when `requiresActiveGroup` applies, and
+   `FeatureRegistry.isCommandEnabled(chatId, command)`. An unknown command gets
+   the closest enabled names as a suggestion.
+3. The command returns `text`, `media`, `queued`, `error`, or `none`.
+   [`to-result.ts`](../apps/community/src/presentation/to-result.ts) turns that
+   into replies that quote the command.
+4. The outbox sends the replies. The bot then removes ⏳, or replaces it with ❌
+   when the command failed or a reply was not sent.
+5. Unexpected exceptions and unsent replies are logged and reported to
    `OWNER_PHONE` via `OwnerNotifier` using `redactPhone` (never leaking user
    message bodies or full phone numbers).
 
@@ -23,8 +27,8 @@ code.
 
 Slow media conversions (`/sticker`) run on an in-process `BoundedQueue`
 (`@bot-whatsapp/whatsapp/runtime`) with bounded concurrency
-(`MAX_CONCURRENT_JOBS`) and automatic retry. After retries exhaust, the user
-gets one error notice.
+(`MAX_CONCURRENT_JOBS`). A failed download or conversion runs once more, then
+the user gets one error notice. The outbox retries the send itself.
 
 ## Disconnects and shutdown
 
@@ -34,5 +38,5 @@ gets one error notice.
   clean shutdown with exit code `1`. `SIGINT`/`SIGTERM` shut down with exit code
   `0`.
 - Shutdown steps run once in order: stop message intake, drain `BoundedQueue`,
-  close SQLite, and disconnect the transport (with a 15-second hard exit
-  deadline).
+  drain the bot, close SQLite, and disconnect the transport (with a 15-second
+  hard exit deadline). Sends that must wait stay queued for the next start.

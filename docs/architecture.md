@@ -28,14 +28,14 @@ Both apps enforce three architecture rules checked by `bun run lint`
 | Directory                | Holds                                                                                                 |
 | ------------------------ | ----------------------------------------------------------------------------------------------------- |
 | `src/domain/`            | Pure domain entities and rules: users, ranks, commands, messages.                                     |
-| `src/application/`       | Commands, executor, message handlers, feature definitions, and ports.                                 |
+| `src/application/`       | Commands, the core module and hooks, feature definitions, and ports.                                  |
 | `src/application/ports/` | Narrow interfaces for storage, temp files, job queue, TTS, and LaTeX rendering.                       |
 | `src/infrastructure/`    | SQLite repositories, OpenAI-compatible TTS client, Typst renderer, local photo and temp storage.      |
-| `src/presentation/`      | Maps `CommandResult` values to WhatsApp replies and reactions.                                        |
+| `src/presentation/`      | Maps `CommandResult` values to core replies.                                                          |
 | `src/bootstrap/`         | `container.ts` wires live Baileys or `--repl` `FakeTransport`; `lifecycle.ts` manages clean shutdown. |
 | `src/config/`            | Validates environment settings with `zod`.                                                            |
 | `src/i18n/`              | Spanish user-facing replies (`es.ts`).                                                                |
-| `src/lib/`               | Structured logging, retry/circuit-breaker helpers, and media validation.                              |
+| `src/lib/`               | Structured logging, a retry helper, and media validation.                                             |
 
 [How it works](how-it-works.md) traces a message through these layers.
 
@@ -67,8 +67,7 @@ keys) so reactions, quotes, and downloads work across process restarts.
 ## Core
 
 [`Bot`](../packages/core/src/bot.ts) runs one channel: a transport, the commands
-of its modules and its outbox. `apps/library` runs on it. `apps/community` still
-has its own processor and executor.
+of its modules and its outbox. Both apps run on it.
 
 - A command returns replies and never sends. `hooks` hold what an app decides
   around every command: which messages it hears, who may run what, and what it
