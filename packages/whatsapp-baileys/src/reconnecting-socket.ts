@@ -64,7 +64,7 @@ export class ReconnectingBaileysSocket implements BaileysSocket {
     jid: string,
     participants: string[],
     action: ParticipantAction
-  ): Promise<unknown> {
+  ): Promise<readonly { readonly status: string }[]> {
     return this.require().groupParticipantsUpdate(jid, participants, action);
   }
 

@@ -34,6 +34,8 @@ export function recordingLogger(): { logger: Logger; entries: LoggedEntry[] } {
 interface FakeGroupParticipant {
   readonly userId: string;
   readonly isAdmin: boolean;
+  // Set for a member of a LID-addressed group.
+  readonly lid?: string;
 }
 
 interface FakeMessageInput {
@@ -57,6 +59,7 @@ export class FakeBaileysSocket extends EventEmitter implements BaileysSocket {
   private readonly groups = new Map<string, FakeGroupParticipant[]>();
   private readonly failingReactions = new Set<string>();
   private messageCounter = 0;
+  participantStatus = "200";
 
   constructor() {
     super();
@@ -151,7 +154,8 @@ export class FakeBaileysSocket extends EventEmitter implements BaileysSocket {
       id: jid,
       subject: "Group",
       participants: participants.map((p) => ({
-        id: toJid(p.userId),
+        id: p.lid ? `${p.lid}@lid` : toJid(p.userId),
+        phoneNumber: p.lid ? toJid(p.userId) : undefined,
         admin: p.isAdmin ? "admin" : null,
       })),
     } as GroupMetadata;
@@ -161,13 +165,16 @@ export class FakeBaileysSocket extends EventEmitter implements BaileysSocket {
     jid: string,
     participants: string[],
     action: ParticipantAction
-  ): Promise<unknown> {
+  ): Promise<{ status: string; jid: string }[]> {
     for (const participant of participants) {
       this.events.push(
         `${action}:${jid}:${participant.replace("@s.whatsapp.net", "")}`
       );
     }
-    return [];
+    return participants.map((participant) => ({
+      status: this.participantStatus,
+      jid: participant,
+    }));
   }
 
   async end(): Promise<void> {
@@ -214,7 +221,7 @@ export class FakeRawSocket extends EventEmitter implements RawBaileysSocket {
     throw new Error("not used by these tests");
   }
 
-  async groupParticipantsUpdate(): Promise<unknown> {
+  async groupParticipantsUpdate(): Promise<{ status: string }[]> {
     return [];
   }
 

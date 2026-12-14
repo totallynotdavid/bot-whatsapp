@@ -13,11 +13,12 @@ import type {
   MediaInfo,
   MessageSender,
 } from "@bot-whatsapp/whatsapp";
+import { toSticker } from "@bot-whatsapp/whatsapp/media";
+import { findMember } from "./group-members";
 import { extractMediaInfo } from "./message-content";
 import { normalizePhoneNumber, toJid } from "./message-mapping";
 import type { MessageStore } from "./message-store";
 import type { BaileysSocket, MediaDownloader } from "./socket-types";
-import { convertToWebpSticker } from "./webp-sticker";
 
 const ANIMATED_STICKER_KINDS = new Set([
   "video/mp4",
@@ -93,7 +94,7 @@ export class BaileysSender implements MessageSender {
   ): Promise<void> {
     const mimetype = mime.lookup(filePath) || "application/octet-stream";
     const isAnimated = ANIMATED_STICKER_KINDS.has(mimetype);
-    const buffer = await convertToWebpSticker(filePath, isAnimated);
+    const buffer = await toSticker(filePath, isAnimated);
     await this.socket.sendMessage(
       chatId,
       { sticker: buffer },
@@ -120,22 +121,23 @@ export class BaileysSender implements MessageSender {
 
   async removeParticipant(chatId: string, userId: string): Promise<void> {
     this.assertGroup(chatId);
-    await this.socket.groupParticipantsUpdate(
+    const { participants } = await this.socket.groupMetadata(chatId);
+    const [result] = await this.socket.groupParticipantsUpdate(
       chatId,
-      [toJid(userId)],
+      [findMember(participants, userId)?.id ?? toJid(userId)],
       "remove"
     );
+    // A refusal for one participant resolves with its error code.
+    if (result && result.status !== "200") {
+      throw new Error(`WhatsApp refused the removal: ${result.status}`);
+    }
   }
 
   async isGroupAdmin(chatId: string, userId: string): Promise<boolean> {
     this.assertGroup(chatId);
-    const metadata = await this.socket.groupMetadata(chatId);
-    const jid = toJid(userId);
-    return metadata.participants.some(
-      (participant) =>
-        normalizePhoneNumber(participant.id) === normalizePhoneNumber(jid) &&
-        (participant.admin === "admin" || participant.admin === "superadmin")
-    );
+    const { participants } = await this.socket.groupMetadata(chatId);
+    const role = findMember(participants, normalizePhoneNumber(userId))?.admin;
+    return role === "admin" || role === "superadmin";
   }
 
   async getMediaInfo(messageId: string): Promise<MediaInfo | null> {
