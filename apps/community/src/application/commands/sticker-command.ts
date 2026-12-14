@@ -1,4 +1,6 @@
 import type { MediaRef, MessageRef } from "@bot-whatsapp/transport";
+import { tool } from "@bot-whatsapp/core";
+import { z } from "zod";
 import { BaseCommand } from "./base-command";
 import type {
   CommandMetadata,
@@ -28,6 +30,14 @@ export class StickerCommand extends BaseCommand {
     description: "Convierte una imagen, GIF o video en sticker",
     usage: "sticker (envía con imagen/video o responde a una)",
   };
+
+  readonly tool = tool({
+    effect: "send",
+    description:
+      "Turn the image, GIF or video attached to the message, or to the one it replies to, into a sticker.",
+    input: z.object({}),
+    args: () => [],
+  });
 
   constructor(
     private readonly deps: Pick<CommandDeps, "jobs" | "messaging" | "toSticker">

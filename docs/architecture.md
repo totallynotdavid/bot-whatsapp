@@ -105,6 +105,11 @@ of its modules and its outbox. Both apps run on it.
   written within it.
 - `drain()` stops intake and finishes running commands. Sends that must wait,
   and sends made afterwards, stay queued for the next start.
+- A command can declare a [tool](../packages/core/src/tool.ts): its effect, a
+  `zod` input schema and the arguments that input stands for. A `router` picks a
+  tool for a direct message without the prefix, and the command runs through the
+  same hooks as a typed one. The router is never offered a `moderate` tool, and
+  group messages never reach it.
 
 ## Ports in `apps/community`
 
@@ -115,6 +120,9 @@ of its modules and its outbox. Both apps run on it.
   ([`openai-text-to-speech.ts`](../apps/community/src/infrastructure/speech/openai-text-to-speech.ts)):
   posts to `TTS_API_URL` and converts audio to mono 48 kHz Ogg/Opus via
   `toOggOpus`.
+- `createAnthropicRouter`
+  ([`anthropic-router.ts`](../apps/community/src/infrastructure/ai/anthropic-router.ts)):
+  the core `router`, over the Anthropic Messages API.
 
 Commands receive their required slice via `Pick<CommandDeps, ...>`
 ([`command-deps.ts`](../apps/community/src/application/command-deps.ts)).

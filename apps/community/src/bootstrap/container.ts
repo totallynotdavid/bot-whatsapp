@@ -16,6 +16,8 @@ import { GroupRepository } from "../infrastructure/database/repositories/group-r
 import { TempFileStore } from "../infrastructure/storage/temp-file-store";
 import { OpenAiTextToSpeech } from "../infrastructure/speech/openai-text-to-speech";
 import { TypstLatexRenderer } from "../infrastructure/latex/typst-latex-renderer";
+import { createAnthropicRouter } from "../infrastructure/ai/anthropic-router";
+import { limitRouter } from "../application/limited-router";
 import type { CommandDeps } from "../application/command-deps";
 import { APP_FEATURES } from "../application/features";
 import { createCommands } from "../application/commands";
@@ -120,7 +122,18 @@ export async function buildContainer(
     userService,
     ownerNotifier: new OwnerNotifier(messaging, config.OWNER_PHONE),
   };
+  const router = config.ROUTER_API_KEY
+    ? limitRouter(
+        createAnthropicRouter({
+          apiKey: config.ROUTER_API_KEY,
+          model: config.ROUTER_MODEL,
+          baseURL: config.ROUTER_API_URL,
+        }),
+        new RateLimiter(RATE_LIMIT.MAX_COMMANDS, RATE_LIMIT.WINDOW_MS)
+      )
+    : undefined;
   const bot = new Bot({
+    router,
     transport,
     db,
     log,

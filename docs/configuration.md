@@ -20,6 +20,9 @@ See [`apps/community/.env.example`](../apps/community/.env.example).
 | `TTS_API_KEY`         | none                      | Optional Bearer token sent to `TTS_API_URL`.                        |
 | `TTS_MODEL`           | `gpt-4o-mini-tts`         | Model passed in TTS requests.                                       |
 | `TTS_VOICE`           | `alloy`                   | Default voice used by `/say`.                                       |
+| `ROUTER_API_KEY`      | none                      | Anthropic API key. Turns on [plain language](commands.md).          |
+| `ROUTER_API_URL`      | Anthropic                 | Base URL of a Messages API.                                         |
+| `ROUTER_MODEL`        | `claude-haiku-5-5`        | Model that picks the command for a plain message.                   |
 | `NODE_ENV`            | `production`              | `development`, `production`, or `test`.                             |
 | `LOG_LEVEL`           | `info`                    | `debug`, `info`, `warn`, or `error`.                                |
 

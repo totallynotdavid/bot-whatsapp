@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@bot-whatsapp/transport": "workspace:*",
-    "@bot-whatsapp/whatsapp": "workspace:*"
+    "@bot-whatsapp/whatsapp": "workspace:*",
+    "zod": "^4.6.7"
   }
 }

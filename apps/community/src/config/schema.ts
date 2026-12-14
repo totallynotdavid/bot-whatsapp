@@ -17,6 +17,11 @@ export const configSchema = z.object({
   TTS_API_KEY: z.string().min(1).optional(),
   TTS_MODEL: z.string().min(1).default("gpt-4o-mini-tts"),
   TTS_VOICE: z.string().min(1).default("alloy"),
+
+  // With a key, direct messages in plain language run commands.
+  ROUTER_API_KEY: z.string().min(1).optional(),
+  ROUTER_API_URL: z.url("Invalid router API URL").optional(),
+  ROUTER_MODEL: z.string().min(1).default("claude-haiku-5-5"),
 });
 
 export type Config = z.infer<typeof configSchema>;
