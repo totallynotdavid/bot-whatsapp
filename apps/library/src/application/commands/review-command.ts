@@ -1,4 +1,5 @@
-import { text, type Command, type Reply } from "@bot-whatsapp/core";
+import { text, tool, type Command, type Reply } from "@bot-whatsapp/core";
+import { z } from "zod";
 import type { OpeningPhoto } from "../../domain/attendance";
 import { MESSAGES, reviewPhotosFailed } from "../../i18n/es";
 import type { CommandDeps } from "../command-deps";
@@ -73,6 +74,12 @@ export function createReviewCommand(deps: CommandDeps): Command {
 
   return {
     name: "revisar",
+    tool: tool({
+      effect: "read",
+      description: "Lista las aperturas de hoy con la hora de cada una.",
+      input: z.object({}),
+      args: () => [],
+    }),
     async run() {
       let openings: OpeningPhoto[];
       try {

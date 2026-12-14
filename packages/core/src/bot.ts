@@ -111,6 +111,40 @@ export class Bot {
     return this.outbox.send(request);
   }
 
+  // The tools that only read, for a front end that has no message, such as MCP.
+  get readTools(): readonly ToolOffer[] {
+    return this.offers.filter(
+      (offer) => this.commands.get(offer.name)?.tool?.effect === "read"
+    );
+  }
+
+  // Runs one of `readTools` as `caller`, through the same guard as a typed
+  // command. The replies are returned, not sent.
+  async call(
+    name: string,
+    input: unknown,
+    caller: Pick<Message, "chat" | "sender">
+  ): Promise<Result> {
+    const command = this.commands.get(name);
+    const tool = command?.tool;
+    if (!command || tool?.effect !== "read") {
+      throw new Error(`Not a read tool: ${name}`);
+    }
+    const ref = { chat: caller.chat, id: "call" };
+    const message = {
+      ...caller,
+      ref,
+      timestamp: new Date(),
+      text: "",
+      mentions: [],
+    };
+    const request = this.input(message, name, tool.args(input));
+    return (
+      (await this.options.hooks?.guard?.(request, command)) ??
+      (await command.run(request))
+    );
+  }
+
   private receive(
     event: Inbound,
     onSessionEnded: (reason?: string) => void

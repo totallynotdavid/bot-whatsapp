@@ -1,4 +1,5 @@
-import { text, type Command, type Result } from "@bot-whatsapp/core";
+import { text, tool, type Command, type Result } from "@bot-whatsapp/core";
+import { z } from "zod";
 import { isOpen } from "../../domain/attendance";
 import { libraryOpenBy, MESSAGES } from "../../i18n/es";
 import type { CommandDeps } from "../command-deps";
@@ -37,5 +38,14 @@ export function createStatusCommand(deps: CommandDeps): Command {
     }
   }
 
-  return { name: "estado", run: describe };
+  return {
+    name: "estado",
+    tool: tool({
+      effect: "read",
+      description: "Indica si la biblioteca está abierta y quién la abrió.",
+      input: z.object({}),
+      args: () => [],
+    }),
+    run: describe,
+  };
 }

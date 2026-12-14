@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const configSchema = z.object({
+const variables = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("production"),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 
@@ -16,6 +16,14 @@ export const configSchema = z.object({
   HTTP_HOST: z.string().min(1).default("127.0.0.1"),
   HTTP_PORT: z.coerce.number().int().positive().max(65535).default(6000),
   NOTIFY_TOKEN: z.string().min(1).optional(),
+  MCP_READ_TOKEN: z.string().min(1).optional(),
+  MCP_SEND_TOKEN: z.string().min(1).optional(),
 });
+
+export const configSchema = variables.refine(
+  (config) =>
+    !config.MCP_READ_TOKEN || config.MCP_READ_TOKEN !== config.MCP_SEND_TOKEN,
+  { path: ["MCP_SEND_TOKEN"], message: "Must differ from MCP_READ_TOKEN" }
+);
 
 export type Config = z.infer<typeof configSchema>;

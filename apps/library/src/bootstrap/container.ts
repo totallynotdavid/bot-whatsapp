@@ -1,4 +1,5 @@
 import { Bot } from "@bot-whatsapp/core";
+import { createMcpEndpoint } from "@bot-whatsapp/mcp";
 import type { Transport } from "@bot-whatsapp/transport";
 import { FakeTransport } from "@bot-whatsapp/transport/fake";
 import type { Logger, QrHandler } from "@bot-whatsapp/whatsapp";
@@ -11,6 +12,8 @@ import { COMPLETE_EMOJI } from "../config/constants";
 import {
   createNotifyHandler,
   createNotifyServer,
+  NOTIFY_WAIT_MS,
+  within,
   type NotifyServer,
 } from "../infrastructure/http/notify-server";
 import { SqliteAttendanceStore } from "../infrastructure/sqlite/sqlite-attendance-store";
@@ -103,23 +106,61 @@ export async function buildContainer(
     reactions: { done: COMPLETE_EMOJI },
   });
 
+  const notify = createNotifyHandler(
+    {
+      parseChat: (input) => transport.parseChat(input),
+      send: (request) => bot.send(request),
+    },
+    config.OWNER_PHONE,
+    log,
+    config.NOTIFY_TOKEN
+  );
+
   return {
     db,
     transport,
     bot,
     notifyServer: createNotifyServer(
-      createNotifyHandler(
-        {
-          parseChat: (input) => transport.parseChat(input),
-          send: (request) => bot.send(request),
-        },
-        config.OWNER_PHONE,
-        log,
-        config.NOTIFY_TOKEN
-      ),
+      withMcp(notify, config, transport, bot),
       config.HTTP_HOST,
       config.HTTP_PORT
     ),
     ownerPhone: config.OWNER_PHONE,
   };
+}
+
+type Handler = (request: Request) => Promise<Response>;
+
+// Adds /mcp when a token opens it. Read tools run as the owner.
+function withMcp(
+  next: Handler,
+  config: Config,
+  transport: Transport,
+  bot: Bot
+): Handler {
+  const tokens = {
+    read: config.MCP_READ_TOKEN,
+    send: config.MCP_SEND_TOKEN,
+  };
+  if (!tokens.read && !tokens.send) return next;
+
+  const owner = transport.parseChat(config.OWNER_PHONE);
+  if (!owner) throw new Error("OWNER_PHONE is not a chat of the transport");
+  const mcp = createMcpEndpoint({
+    bot,
+    caller: {
+      chat: owner,
+      sender: { id: config.OWNER_PHONE, phone: config.OWNER_PHONE },
+    },
+    parseChat: (input) => transport.parseChat(input),
+    send: (chat, message) =>
+      within(
+        bot.send({ chat, content: { kind: "text", text: message } }),
+        NOTIFY_WAIT_MS
+      ),
+    tokens,
+  });
+
+  return (request) =>
+    new URL(request.url).pathname === "/mcp" ? mcp(request) : next(request);
 }

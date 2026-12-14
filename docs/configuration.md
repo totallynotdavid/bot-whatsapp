@@ -40,8 +40,10 @@ See [`apps/library/.env.example`](../apps/library/.env.example).
 | `DB_PATH`          | `./data/library.sqlite` | SQLite database file path (`library_attendance`, `librarians`). |
 | `PHOTOS_DIR`       | `./data/library-photos` | Local directory storing attendance photos per librarian.        |
 | `BAILEYS_AUTH_DIR` | `.baileys_auth`         | Directory holding Baileys session credentials.                  |
-| `HTTP_HOST`        | `127.0.0.1`             | Listen host for `POST /send-message`.                           |
-| `HTTP_PORT`        | `6000`                  | Listen port for `POST /send-message`.                           |
+| `HTTP_HOST`        | `127.0.0.1`             | Listen host for `POST /send-message` and `/mcp`.                |
+| `HTTP_PORT`        | `6000`                  | Listen port for `POST /send-message` and `/mcp`.                |
 | `NOTIFY_TOKEN`     | none                    | Optional Bearer token required for `POST /send-message`.        |
+| `MCP_READ_TOKEN`   | none                    | Bearer token for the [MCP](library-bot.md#mcp) read tools.      |
+| `MCP_SEND_TOKEN`   | none                    | Bearer token for `send_message`. Must differ from the read one. |
 | `NODE_ENV`         | `production`            | `development`, `production`, or `test`.                         |
 | `LOG_LEVEL`        | `info`                  | `debug`, `info`, `warn`, or `error`.                            |
