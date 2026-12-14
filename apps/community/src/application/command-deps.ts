@@ -1,6 +1,7 @@
-import type { MessageSender } from "@bot-whatsapp/whatsapp";
 import type { FeatureRegistry } from "@bot-whatsapp/whatsapp/features";
+import type { toSticker } from "@bot-whatsapp/whatsapp/media";
 import type { ModerationGuard } from "@bot-whatsapp/whatsapp/moderation";
+import type { Messaging } from "./ports/messaging";
 import type { GroupStore } from "./ports/group-store";
 import type { JobQueue } from "./ports/job-queue";
 import type { LatexRenderer } from "./ports/latex-renderer";
@@ -11,7 +12,8 @@ import type { CommandExecutor } from "./services/command-executor";
 import type { UserService } from "./services/user-service";
 
 export interface CommandDeps {
-  readonly sender: MessageSender;
+  readonly messaging: Messaging;
+  readonly toSticker: typeof toSticker;
   readonly groups: GroupStore;
   readonly users: UserStore;
   readonly userService: UserService;

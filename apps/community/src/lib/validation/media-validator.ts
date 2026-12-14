@@ -1,4 +1,4 @@
-import type { MediaInfo } from "@bot-whatsapp/whatsapp";
+import type { MediaRef } from "@bot-whatsapp/transport";
 import { LIMITS, MEDIA_TYPES } from "../../config/constants";
 
 const ALLOWED_MIME_TYPES: ReadonlySet<string> = new Set([
@@ -10,11 +10,14 @@ export function normalizeMimeType(mimeType: string): string {
   return mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
 }
 
-export function validateMedia(mediaInfo: MediaInfo): string | null {
-  if (mediaInfo.sizeBytes > LIMITS.MEDIA_MAX_BYTES) {
+// A backend may not know the size before the download.
+export function validateMedia(
+  media: Pick<MediaRef, "mimeType" | "sizeBytes">
+): string | null {
+  if ((media.sizeBytes ?? 0) > LIMITS.MEDIA_MAX_BYTES) {
     return `El archivo es muy grande. Máximo ${LIMITS.MEDIA_MAX_MB}MB.`;
   }
-  if (!ALLOWED_MIME_TYPES.has(normalizeMimeType(mediaInfo.mimeType))) {
+  if (!ALLOWED_MIME_TYPES.has(normalizeMimeType(media.mimeType))) {
     return "Tipo de archivo no permitido. Solo imágenes y videos.";
   }
   return null;

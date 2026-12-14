@@ -12,8 +12,8 @@ export class ErrorHandler {
 
   async handleError(error: unknown, message: Message): Promise<void> {
     log("error", "Command execution failed", {
-      messageId: message.id,
-      userId: message.senderId,
+      messageId: message.ref.id,
+      userId: message.senderPhone,
       error: error instanceof Error ? error.message : String(error),
       stack: error instanceof Error ? error.stack : undefined,
     });

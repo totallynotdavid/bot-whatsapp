@@ -1,3 +1,4 @@
+import type { Outgoing } from "@bot-whatsapp/transport";
 import type { Rank } from "./user";
 import type { User } from "./user";
 import type { Message } from "./message";
@@ -21,19 +22,15 @@ export type CommandResult =
   | { type: "text"; content: string }
   | {
       type: "media";
-      filePath: string;
-      caption?: string;
-      sendAudioAsVoice?: boolean;
-      sendVideoAsGif?: boolean;
-      // The file is a temp file the reply owns: it is deleted once the send
-      // settles, whether or not the send succeeded.
-      deleteAfterSend?: boolean;
+      content: Extract<Outgoing, { readonly file: unknown }>;
+      // A temp file the reply owns: it is deleted once the send settles,
+      // whether or not the send succeeded.
+      cleanupPath?: string;
       // Sent as text right after the media, and only if the media send
       // succeeded. For text WhatsApp would drop from the media itself, such
       // as a caption on a voice note.
       followUpText?: string;
     }
-  | { type: "sticker"; filePath: string }
   | { type: "queued"; queueMessage: string }
   | { type: "error"; userMessage: string }
   | { type: "none" };

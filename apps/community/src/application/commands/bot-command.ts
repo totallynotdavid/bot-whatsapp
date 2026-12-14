@@ -39,7 +39,7 @@ export class BotCommand extends BaseCommand {
       };
     }
 
-    const chatId = context.message.chatId;
+    const chatId = context.message.chat.id;
     const group = await this.deps.groups.findByGroupId(chatId);
 
     if (!group) {

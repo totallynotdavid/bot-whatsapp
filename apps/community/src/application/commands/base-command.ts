@@ -1,3 +1,4 @@
+import type { UserRef } from "@bot-whatsapp/transport";
 import type {
   CommandHandler,
   CommandMetadata,
@@ -12,19 +13,18 @@ export abstract class BaseCommand implements CommandHandler {
 
   protected requiresMedia(context: CommandContext): boolean {
     return (
-      context.message.hasMedia || context.message.quotedMessageId !== undefined
+      context.message.media !== undefined ||
+      context.message.quoted !== undefined
     );
   }
 
   protected requiresGroup(context: CommandContext): boolean {
-    return context.message.isGroup;
+    return context.message.chat.kind === "group";
   }
 
-  protected getTargetUserId(context: CommandContext): string | null {
+  protected getTarget(context: CommandContext): UserRef | null {
     return (
-      context.message.quotedUserId ||
-      context.message.mentionedUserIds[0] ||
-      null
+      context.message.quoted?.sender ?? context.message.mentions[0] ?? null
     );
   }
 }

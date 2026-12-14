@@ -18,6 +18,7 @@
       "name": "@bot-whatsapp/community",
       "version": "1.9.7",
       "dependencies": {
+        "@bot-whatsapp/transport": "workspace:*",
         "@bot-whatsapp/whatsapp": "workspace:*",
         "@bot-whatsapp/whatsapp-baileys": "workspace:*",
         "@myriaddreamin/typst-ts-node-compiler": "^0.7.0",

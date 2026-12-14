@@ -1,11 +1,12 @@
-import type { WhatsAppTransport } from "@bot-whatsapp/whatsapp";
-import { FakeTransport } from "@bot-whatsapp/whatsapp/fake";
+import type { Transport } from "@bot-whatsapp/transport";
+import { FakeTransport } from "@bot-whatsapp/transport/fake";
 import { FeatureRegistry } from "@bot-whatsapp/whatsapp/features";
 import { ModerationGuard } from "@bot-whatsapp/whatsapp/moderation";
 import { BoundedQueue, RateLimiter } from "@bot-whatsapp/whatsapp/runtime";
+import { toSticker } from "@bot-whatsapp/whatsapp/media";
 import { openDatabase, type DatabaseSync } from "@bot-whatsapp/whatsapp/sqlite";
 import { renderQrToTerminal } from "@bot-whatsapp/whatsapp/terminal-qr";
-import { createBaileysTransport } from "@bot-whatsapp/whatsapp-baileys";
+import { createBaileysAdapter } from "@bot-whatsapp/whatsapp-baileys";
 import { getConfig } from "../config";
 import { RATE_LIMIT } from "../config/constants";
 import { log } from "../lib/logging/logger";
@@ -30,7 +31,7 @@ import { Acknowledgment } from "../presentation/acknowledgment";
 export interface Container {
   readonly db: DatabaseSync;
   readonly jobQueue: BoundedQueue;
-  readonly transport: WhatsAppTransport;
+  readonly transport: Transport;
   readonly messageProcessor: MessageProcessor;
   readonly commandPrefix: string;
 }
@@ -40,8 +41,6 @@ export interface BuildContainerOptions {
   readonly dbPath?: string;
 }
 
-export const REPL_DEFAULT_GROUP_ID = "120363000000000001@g.us";
-
 export async function buildContainer(
   options: BuildContainerOptions = {}
 ): Promise<Container> {
@@ -49,16 +48,17 @@ export async function buildContainer(
   const dbPath = options.dbPath ?? (options.repl ? ":memory:" : config.DB_PATH);
   const db = openDatabase(dbPath);
 
-  const transport: WhatsAppTransport = options.repl
-    ? new FakeTransport()
-    : createBaileysTransport({
-        authDir: config.BAILEYS_AUTH_DIR,
-        db,
-        logger: log,
-        onQr: renderQrToTerminal,
-      });
+  const fake = options.repl ? new FakeTransport() : null;
+  const transport: Transport =
+    fake ??
+    createBaileysAdapter({
+      authDir: config.BAILEYS_AUTH_DIR,
+      db,
+      logger: log,
+      onQr: renderQrToTerminal,
+    });
 
-  const sender = withRetry(transport);
+  const messaging = withRetry(transport);
   const tempFiles = new TempFileStore();
   await tempFiles.initialize();
 
@@ -68,9 +68,9 @@ export async function buildContainer(
   const features = new FeatureRegistry(db, APP_FEATURES);
   const moderation = new ModerationGuard(db);
 
-  if (options.repl) {
+  if (fake) {
     await groups.registerOrReactivate(
-      REPL_DEFAULT_GROUP_ID,
+      fake.groupChat("repl").id,
       "REPL Demo",
       config.OWNER_PHONE
     );
@@ -81,7 +81,7 @@ export async function buildContainer(
     maxAttempts: 2,
   });
 
-  const ownerNotifier = new OwnerNotifier(sender, config.OWNER_PHONE);
+  const ownerNotifier = new OwnerNotifier(messaging, config.OWNER_PHONE);
   const executor = new CommandExecutor(
     userService,
     new PermissionChecker(config.OWNER_PHONE),
@@ -92,7 +92,8 @@ export async function buildContainer(
   );
 
   const deps: CommandDeps = {
-    sender,
+    messaging,
+    toSticker,
     groups,
     users,
     userService,
@@ -117,7 +118,7 @@ export async function buildContainer(
     executor.registerCommand(command);
   }
 
-  const responseBuilder = new ResponseBuilder(sender, tempFiles);
+  const responseBuilder = new ResponseBuilder(messaging, tempFiles);
   const rateLimiter = new RateLimiter(
     RATE_LIMIT.MAX_COMMANDS,
     RATE_LIMIT.WINDOW_MS
@@ -125,7 +126,7 @@ export async function buildContainer(
   const messageProcessor = new MessageProcessor(
     executor,
     responseBuilder,
-    new Acknowledgment(sender),
+    new Acknowledgment(messaging.reactions),
     new ErrorHandler(responseBuilder, ownerNotifier),
     options.repl
       ? undefined

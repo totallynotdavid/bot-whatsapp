@@ -1,3 +1,4 @@
+import type { MediaRef, MessageRef } from "@bot-whatsapp/transport";
 import { BaseCommand } from "./base-command";
 import type {
   CommandMetadata,
@@ -13,14 +14,11 @@ import {
 import { log } from "../../lib/logging/logger";
 import { redactError } from "@bot-whatsapp/whatsapp";
 
-const EXTENSION_BY_MIME: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "image/gif": "gif",
-  "video/mp4": "mp4",
-  "video/webm": "webm",
-};
+const ANIMATED_MIME_TYPES: ReadonlySet<string> = new Set([
+  "video/mp4",
+  "video/webm",
+  "image/gif",
+]);
 
 export class StickerCommand extends BaseCommand {
   readonly metadata: CommandMetadata = {
@@ -32,7 +30,7 @@ export class StickerCommand extends BaseCommand {
   };
 
   constructor(
-    private readonly deps: Pick<CommandDeps, "jobs" | "sender" | "tempFiles">
+    private readonly deps: Pick<CommandDeps, "jobs" | "messaging" | "toSticker">
   ) {
     super();
   }
@@ -46,64 +44,45 @@ export class StickerCommand extends BaseCommand {
       };
     }
 
-    const targetMessageId = context.message.hasMedia
-      ? context.message.id
-      : context.message.quotedMessageId!;
+    const { message } = context;
+    const media = message.media ?? message.quoted?.media;
 
-    const mediaInfo = await this.deps.sender.getMediaInfo(targetMessageId);
-
-    if (!mediaInfo) {
+    if (!media) {
       return {
         type: "error",
         userMessage: "No se pudo obtener información del medio.",
       };
     }
 
-    const rejection = validateMedia(mediaInfo);
+    const rejection = validateMedia(media);
 
     if (rejection) {
       return { type: "error", userMessage: rejection };
     }
 
-    const chatId = context.message.chatId;
-    const messageId = context.message.id;
+    const request = message.ref;
 
     this.deps.jobs.enqueue(
       "sticker",
-      async () => {
-        const media = await this.deps.sender.downloadMedia(targetMessageId);
-        if (!media) {
-          throw new Error("Media unavailable for sticker conversion");
-        }
-        const ext =
-          EXTENSION_BY_MIME[normalizeMimeType(media.mimeType)] ?? "bin";
-        const filePath = await this.deps.tempFiles.saveBuffer(
-          media.buffer,
-          ext
-        );
-        try {
-          await this.deps.sender.sendSticker(chatId, filePath, messageId);
-        } finally {
-          await this.deps.tempFiles.cleanup(filePath);
-        }
-      },
+      () => this.sendSticker(media, request),
       async (error) => {
         log("error", "Sticker job failed", {
-          messageId,
+          messageId: request.id,
           error: redactError(error),
         });
-        await this.deps.sender
-          .sendText(
-            chatId,
-            "❌ No pude crear el sticker. Intenta con otro archivo.",
-            messageId
-          )
-          .catch(() => {});
+        await this.deps.messaging.send(
+          request.chat,
+          {
+            kind: "text",
+            text: "❌ No pude crear el sticker. Intenta con otro archivo.",
+          },
+          request
+        );
       }
     );
 
     log("info", "Sticker job scheduled", {
-      messageId,
+      messageId: request.id,
       userId: context.user.phoneNumber,
     });
 
@@ -111,5 +90,24 @@ export class StickerCommand extends BaseCommand {
       type: "queued",
       queueMessage: "⏳ Procesando tu sticker...",
     };
+  }
+
+  private async sendSticker(
+    media: MediaRef,
+    request: MessageRef
+  ): Promise<void> {
+    const source = await this.deps.messaging.download(media);
+    const webp = await this.deps.toSticker(
+      source.data,
+      ANIMATED_MIME_TYPES.has(normalizeMimeType(source.mimeType))
+    );
+    const outcome = await this.deps.messaging.send(
+      request.chat,
+      { kind: "sticker", file: { source: webp, mimeType: "image/webp" } },
+      request
+    );
+    if (outcome.kind !== "sent") {
+      throw new Error(`Sticker was not sent: ${outcome.reason}`);
+    }
   }
 }

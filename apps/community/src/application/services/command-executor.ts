@@ -54,7 +54,7 @@ export class CommandExecutor {
   }
 
   async execute(message: Message): Promise<CommandResult | null> {
-    const parsed = parseCommand(message.body, this.commandPrefix);
+    const parsed = parseCommand(message.text, this.commandPrefix);
 
     if (!parsed) {
       return null;
@@ -63,10 +63,10 @@ export class CommandExecutor {
     const handler = this.routeCommand(parsed.name);
 
     if (!handler) {
-      return this.handleUnknownCommand(parsed.name, message.chatId);
+      return this.handleUnknownCommand(parsed.name, message.chat.id);
     }
 
-    const user = await this.userService.getUser(message.senderId);
+    const user = await this.userService.getUser(message.senderPhone);
 
     const permissionResult = this.permissionChecker.checkPermission(
       user,
@@ -85,8 +85,8 @@ export class CommandExecutor {
       handler.metadata.requiresActiveGroup ??
       handler.metadata.minRank === Rank.REGULAR;
 
-    if (requiresActiveGroup && message.isGroup) {
-      const group = await this.groups.findByGroupId(message.chatId);
+    if (requiresActiveGroup && message.chat.kind === "group") {
+      const group = await this.groups.findByGroupId(message.chat.id);
 
       if (!group || !group.isActive) {
         return {
@@ -97,7 +97,7 @@ export class CommandExecutor {
     }
 
     if (
-      !this.features.isCommandEnabled(message.chatId, handler.metadata.name)
+      !this.features.isCommandEnabled(message.chat.id, handler.metadata.name)
     ) {
       const feature = this.features.featureForCommand(handler.metadata.name);
       return {
@@ -119,7 +119,7 @@ export class CommandExecutor {
     } catch (error) {
       log("error", "Command failed", {
         command: handler.metadata.name,
-        messageId: message.id,
+        messageId: message.ref.id,
         error: redactError(error),
       });
       void this.ownerNotifier.notify(error, message, handler.metadata.name);
