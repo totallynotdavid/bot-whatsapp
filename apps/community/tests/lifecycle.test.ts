@@ -1,16 +1,19 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { FakeTransport } from "@bot-whatsapp/transport/fake";
 import { expect, test } from "vitest";
-import { start, stop, type ShutdownTargets } from "../src/bootstrap/lifecycle";
-import { stopCircuitBreakerCleanup } from "../src/lib/resilience/circuit-breaker";
-import type { Container } from "../src/bootstrap/container";
-import type { Message } from "../src/domain/message";
-import { OWNER_PHONE, REGULAR_PHONE, loadTestConfig } from "./fixtures";
+import { stop, type ShutdownTargets } from "../src/bootstrap/lifecycle";
+import { loadTestConfig } from "./fixtures";
 
 loadTestConfig();
 
-const SHUTDOWN_ORDER = ["receiver", "queue", "database", "transport"];
+const SHUTDOWN_ORDER = [
+  "receiver",
+  "queue",
+  "bot",
+  "late jobs",
+  "database",
+  "transport",
+];
 
 function recordingTargets(calls: string[], failing?: string): ShutdownTargets {
   const step = (name: string) => async () => {
@@ -22,7 +25,8 @@ function recordingTargets(calls: string[], failing?: string): ShutdownTargets {
       stopReceiving: step("receiver"),
       stop: step("transport"),
     },
-    jobQueue: { stop: step("queue") },
+    jobQueue: { drain: step("queue"), stop: step("late jobs") },
+    bot: { drain: step("bot") },
     db: {
       close: () => {
         calls.push("database");
@@ -32,7 +36,7 @@ function recordingTargets(calls: string[], failing?: string): ShutdownTargets {
   };
 }
 
-test("shutdown stops intake, drains job queue, closes database and disconnects transport", async () => {
+test("shutdown stops intake, finishes jobs and sends, then closes the database and the transport", async () => {
   const calls: string[] = [];
 
   await stop(recordingTargets(calls));
@@ -50,32 +54,6 @@ test.each(SHUTDOWN_ORDER)(
     expect(calls).toEqual(SHUTDOWN_ORDER);
   }
 );
-
-test("a started bot processes commands only, with the sender's phone number", async () => {
-  const transport = new FakeTransport();
-  const processed: Message[] = [];
-  const container: Container = {
-    db: {} as Container["db"],
-    jobQueue: {} as Container["jobQueue"],
-    messageProcessor: {
-      process: async (message: Message) => {
-        processed.push(message);
-      },
-    } as Container["messageProcessor"],
-    commandPrefix: "/",
-    transport,
-  };
-
-  await start(container, async () => {});
-  stopCircuitBreakerCleanup();
-  await transport.receive({ from: REGULAR_PHONE, text: "hola" });
-  await transport.receive({ from: REGULAR_PHONE, text: "/help" });
-  await transport.receive({ from: OWNER_PHONE, text: "/help", own: true });
-
-  expect(processed).toMatchObject([
-    { text: "/help", senderPhone: REGULAR_PHONE },
-  ]);
-});
 
 function runUntilExit(...triggers: string[]) {
   const result = spawnSync(

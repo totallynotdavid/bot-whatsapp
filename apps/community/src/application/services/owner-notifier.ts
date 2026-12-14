@@ -32,7 +32,7 @@ export class OwnerNotifier {
     const outcome = owner
       ? await this.messaging.send(owner, { kind: "text", text })
       : null;
-    if (outcome?.kind !== "sent") {
+    if (outcome?.kind !== "sent" && outcome?.kind !== "queued") {
       log("error", "Failed to notify owner", {
         originalError: safeError,
         notifyError: outcome ? outcome.reason : "Invalid owner phone",

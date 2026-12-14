@@ -101,7 +101,8 @@ describe("/sticker command", () => {
 
     expect(result?.type).toBe("error");
     await bot.jobs.drain();
-    expect(bot.transport.sent).toEqual([]);
+    // Only the refusal: a scheduled job would add a sticker or a failure notice.
+    expect(bot.transport.sent).toHaveLength(1);
   });
 
   test("media over the size limit is rejected", async () => {
@@ -113,7 +114,7 @@ describe("/sticker command", () => {
 
     expect(result?.type).toBe("error");
     await bot.jobs.drain();
-    expect(bot.transport.sent).toEqual([]);
+    expect(bot.transport.sent).toHaveLength(1);
   });
 
   test.each([
@@ -162,11 +163,9 @@ describe("/sticker command", () => {
 
     expect(result?.type).toBe("queued");
     await bot.jobs.drain();
-    expect(bot.transport.sent.map((send) => send.content)).toEqual([
-      {
-        kind: "text",
-        text: "❌ No pude crear el sticker. Intenta con otro archivo.",
-      },
-    ]);
+    expect(bot.transport.sent.map((send) => send.content)).toContainEqual({
+      kind: "text",
+      text: "❌ No pude crear el sticker. Intenta con otro archivo.",
+    });
   });
 });

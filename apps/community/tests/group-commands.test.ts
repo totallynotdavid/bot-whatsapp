@@ -13,11 +13,11 @@ const GROUP_ID = "120363000000000001@g.us";
 const UNREGISTERED_GROUP_ID = "120363000000000002@g.us";
 
 function setup() {
-  return makeBot(({ groupRepo, features, executor }) => [
+  return makeBot(({ groupRepo, features, catalog }) => [
     new AddGroupCommand({ groups: groupRepo }),
     new BotCommand({ groups: groupRepo }),
     new SubscriptionCommand({ groups: groupRepo }),
-    new HelpCommand({ executor, features }),
+    new HelpCommand({ catalog, features }),
   ]);
 }
 

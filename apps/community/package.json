@@ -13,6 +13,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@bot-whatsapp/core": "workspace:*",
     "@bot-whatsapp/transport": "workspace:*",
     "@bot-whatsapp/whatsapp": "workspace:*",
     "@bot-whatsapp/whatsapp-baileys": "workspace:*",

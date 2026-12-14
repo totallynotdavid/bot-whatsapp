@@ -15,7 +15,10 @@ export interface CommandInput {
   readonly actor: Actor;
 }
 
-export type Reply = Pick<SendRequest, "content" | "fallback" | "cleanup">;
+export type Reply = Pick<
+  SendRequest,
+  "content" | "replyTo" | "fallback" | "cleanup"
+>;
 
 export interface Result {
   // Sent to the chat the command came from, in this order.

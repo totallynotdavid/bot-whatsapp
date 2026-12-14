@@ -1,17 +1,21 @@
 import { FakeTransport, type FakeInput } from "@bot-whatsapp/transport/fake";
 import type { ChatRef, MessageRef, UserRef } from "@bot-whatsapp/transport";
+import { Bot } from "@bot-whatsapp/core";
 import { FeatureRegistry } from "@bot-whatsapp/whatsapp/features";
 import { ModerationGuard } from "@bot-whatsapp/whatsapp/moderation";
-import { BoundedQueue } from "@bot-whatsapp/whatsapp/runtime";
+import { BoundedQueue, type RateLimiter } from "@bot-whatsapp/whatsapp/runtime";
 import { openDatabase, type DatabaseSync } from "@bot-whatsapp/whatsapp/sqlite";
-import type { CommandHandler } from "../src/domain/command";
+import type { CommandHandler, CommandResult } from "../src/domain/command";
 import type { Message } from "../src/domain/message";
 import { APP_FEATURES } from "../src/application/features";
 import { UserRepository } from "../src/infrastructure/database/repositories/user-repository";
 import { GroupRepository } from "../src/infrastructure/database/repositories/group-repository";
 import { PermissionChecker } from "../src/application/services/permission-checker";
 import { UserService } from "../src/application/services/user-service";
-import { CommandExecutor } from "../src/application/services/command-executor";
+import { createCommunityModule } from "../src/application/community-module";
+import { createCommunityHooks } from "../src/application/hooks";
+import { CommandCatalog } from "../src/application/services/command-catalog";
+import { log } from "../src/lib/logging/logger";
 import { OwnerNotifier } from "../src/application/services/owner-notifier";
 import { loadConfig } from "../src/config";
 
@@ -37,13 +41,25 @@ export interface BotDeps {
   readonly features: FeatureRegistry;
   readonly moderation: ModerationGuard;
   readonly jobs: BoundedQueue;
-  readonly executor: CommandExecutor;
+  readonly catalog: CommandCatalog;
+  readonly executor: {
+    execute(message: Message): Promise<CommandResult | null>;
+  };
   readonly transport: FakeTransport;
 }
 
-// Wires services over an in-memory SQLite database; tests inject commands to register.
+export interface BotSettings {
+  readonly rateLimit?: {
+    readonly limiter: RateLimiter;
+    readonly ownerPhone: string;
+  };
+}
+
+// The community bot over a fake transport and an in-memory database; tests
+// inject the commands to register.
 export function makeBot(
-  commands: (deps: BotDeps) => readonly CommandHandler[] = () => []
+  commands: (deps: BotDeps) => readonly CommandHandler[] = () => [],
+  settings: BotSettings = {}
 ): BotDeps {
   const db = openDatabase(":memory:");
   const userRepo = new UserRepository(db);
@@ -58,14 +74,37 @@ export function makeBot(
   const permissionChecker = new PermissionChecker(OWNER_PHONE);
   const userService = new UserService(userRepo, OWNER_PHONE);
   const transport = new FakeTransport();
-  const executor = new CommandExecutor(
-    userService,
-    permissionChecker,
-    groupRepo,
-    new OwnerNotifier(transport, OWNER_PHONE),
-    features,
-    "/"
-  );
+  const catalog = new CommandCatalog();
+
+  // What each command returned, by the id of the message that ran it.
+  const results = new Map<string, CommandResult>();
+  const delivered = new Set<string>();
+  let bot: Bot;
+
+  // Delivers the message to the bot and returns what the command returned, or
+  // the error reply of a bot that refused or failed to run it.
+  async function execute(input: Message): Promise<CommandResult | null> {
+    // The bot drops a message it has seen, so a repeat needs its own id.
+    let id = input.ref.id;
+    while (delivered.has(id)) id += "+";
+    const message = { ...input, ref: { ...input.ref, id } };
+    delivered.add(id);
+    const before = transport.sent.length;
+
+    await bot.start(() => {});
+    await transport.redeliver(message);
+    await bot.idle();
+
+    const result = results.get(message.ref.id);
+    if (result) return result;
+    for (const { content, replyTo } of transport.sent.slice(before)) {
+      if (replyTo?.id !== message.ref.id || content.kind !== "text") continue;
+      if (content.text.startsWith("❌ ")) {
+        return { type: "error", userMessage: content.text.slice(2) };
+      }
+    }
+    return null;
+  }
 
   const deps: BotDeps = {
     db,
@@ -75,10 +114,41 @@ export function makeBot(
     features,
     moderation,
     jobs,
-    executor,
+    catalog,
+    executor: { execute },
     transport,
   };
-  for (const command of commands(deps)) executor.registerCommand(command);
+  const handlers = commands(deps).map((handler): CommandHandler => ({
+    metadata: handler.metadata,
+    async execute(context) {
+      const result = await handler.execute(context);
+      results.set(context.message.ref.id, result);
+      return result;
+    },
+  }));
+  for (const handler of handlers) catalog.add(handler);
+
+  const shared = {
+    userService,
+    ownerNotifier: new OwnerNotifier(transport, OWNER_PHONE),
+  };
+  bot = new Bot({
+    transport,
+    db,
+    log,
+    prefix: "/",
+    modules: [createCommunityModule(handlers, shared)],
+    hooks: createCommunityHooks({
+      ...shared,
+      catalog,
+      permissionChecker,
+      groups: groupRepo,
+      features,
+      commandPrefix: "/",
+      rateLimit: settings.rateLimit,
+    }),
+    reactions: { working: "⏳", failed: "❌" },
+  });
   return deps;
 }
 

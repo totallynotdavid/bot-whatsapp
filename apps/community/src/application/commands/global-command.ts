@@ -82,6 +82,9 @@ export class GlobalCommand extends BaseCommand {
       kind: "text",
       text,
     });
-    return outcome.kind === "sent" ? null : outcome.reason;
+    // A queued text is accepted: the outbox sends it.
+    return outcome.kind === "sent" || outcome.kind === "queued"
+      ? null
+      : outcome.reason;
   }
 }

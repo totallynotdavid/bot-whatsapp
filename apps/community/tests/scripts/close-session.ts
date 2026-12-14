@@ -1,10 +1,8 @@
 import { FakeTransport } from "@bot-whatsapp/transport/fake";
-import {
-  createShutdown,
-  setupGracefulShutdown,
-  start,
-} from "../../src/bootstrap/lifecycle";
-import type { Container } from "../../src/bootstrap/container";
+import { Bot, setupGracefulShutdown } from "@bot-whatsapp/core";
+import { openDatabase } from "@bot-whatsapp/whatsapp/sqlite";
+import { createShutdown, start } from "../../src/bootstrap/lifecycle";
+import { log } from "../../src/lib/logging/logger";
 import { loadTestConfig } from "../fixtures";
 
 loadTestConfig();
@@ -14,23 +12,30 @@ const step = (name: string) => async () => {
 };
 
 const transport = new FakeTransport();
-const container = {
+const bot = new Bot({
+  transport,
+  db: openDatabase(":memory:"),
+  log,
+  prefix: "/",
+  modules: [],
+});
+
+const targets = {
+  bot: { start: bot.start.bind(bot), drain: step("bot") },
   db: {
     close: () => {
       console.log("step:database");
     },
   },
-  jobQueue: { stop: step("queue") },
-  messageProcessor: {},
-  commandPrefix: "/",
+  jobQueue: { drain: step("queue"), stop: step("late jobs") },
   transport: Object.assign(transport, {
     stopReceiving: step("receiver"),
     stop: step("transport"),
   }),
-} as unknown as Container;
+};
 
-const shutdown = createShutdown(container);
-await start(container, shutdown);
+const shutdown = createShutdown(targets);
+await start(targets, shutdown);
 setupGracefulShutdown(shutdown);
 
 for (const trigger of process.argv.slice(2)) {

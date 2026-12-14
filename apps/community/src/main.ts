@@ -1,13 +1,9 @@
+import { setupGracefulShutdown } from "@bot-whatsapp/core";
 import { FakeTransport } from "@bot-whatsapp/transport/fake";
 import { runRepl } from "@bot-whatsapp/transport/repl";
 import { loadConfig } from "./config";
 import { buildContainer } from "./bootstrap/container";
-import {
-  createShutdown,
-  setupGracefulShutdown,
-  start,
-  stop,
-} from "./bootstrap/lifecycle";
+import { createShutdown, start, stop } from "./bootstrap/lifecycle";
 import { log } from "./lib/logging/logger";
 
 async function bootstrap(): Promise<void> {
@@ -18,12 +14,13 @@ async function bootstrap(): Promise<void> {
     if (repl) {
       const container = await buildContainer({ repl: true });
       const transport = container.transport as FakeTransport;
-      await start(container, async () => {});
+      await start(container, () => {});
       await runRepl({
         transport,
         group: transport.groupChat("repl"),
         defaultPhone: config.OWNER_PHONE,
         isGroup: true,
+        settle: () => container.bot.idle(),
       });
       await stop(container);
       return;
