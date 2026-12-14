@@ -23,6 +23,16 @@ created automatically on first run.
   failure audit rows
   ([`sqlite-event-log.ts`](../apps/library/src/infrastructure/sqlite/sqlite-event-log.ts)).
 
+## Core tables (`@bot-whatsapp/core`, used by `apps/library`)
+
+- `core_inbox` (`channel`, `chat_id`, `id`, `at`): Messages already run, kept
+  seven days ([`inbox.ts`](../packages/core/src/inbox.ts)).
+- `core_seen` (`channel`, `chat_id`, `at`): When each chat last wrote, for the
+  reply window.
+- `core_outbox`: Queued and finished sends with their attempts and failure
+  reason. Finished rows are kept seven days
+  ([`outbox.ts`](../packages/core/src/outbox.ts)).
+
 ## Toolkit tables (`@bot-whatsapp/whatsapp` and `@bot-whatsapp/whatsapp-baileys`)
 
 - `feature_switches` (`chat_id`, `feature_key`, `enabled`, `updated_at`):

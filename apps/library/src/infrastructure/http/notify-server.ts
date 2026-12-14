@@ -1,11 +1,17 @@
 import { timingSafeEqual } from "node:crypto";
+import type { Delivery, SendRequest } from "@bot-whatsapp/core";
+import type { Transport } from "@bot-whatsapp/transport";
 import type { Logger } from "@bot-whatsapp/whatsapp";
-import type { Messaging } from "../../application/ports/messaging";
-import { sendText } from "../../application/send";
 
-export type NotifySender = Pick<Messaging, "send" | "parseChat">;
+export interface NotifySender {
+  readonly parseChat: Transport["parseChat"];
+  send(request: SendRequest): Promise<Delivery>;
+}
 
 const NOTIFY_PATH = "/send-message";
+
+// How long a caller waits before it is told the send is queued.
+export const NOTIFY_WAIT_MS = 15_000;
 
 function reply(status: number, body: Record<string, string>): Response {
   return Response.json(body, { status });
@@ -22,9 +28,17 @@ function tokenMatches(header: string | null, expected: string): boolean {
 // Callers of this endpoint may still write the "<phone>@c.us" form.
 const LEGACY_SUFFIX = /@c\.us$/;
 
+function within(delivery: Promise<Delivery>, ms: number): Promise<Delivery> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<Delivery>((resolve) => {
+    timer = setTimeout(resolve, ms, { kind: "queued" });
+  });
+  return Promise.race([delivery, late]).finally(() => clearTimeout(timer));
+}
+
 // POST /send-message {"text": "...", "recipientNumber": "..."} sends a text
 // to a phone number or a chat id of the backend, or to the owner when no
-// recipient is given.
+// recipient is given. 202 means the send is queued and still to go out.
 export function createNotifyHandler(
   sender: NotifySender,
   ownerPhone: string,
@@ -60,8 +74,13 @@ export function createNotifyHandler(
     }
 
     try {
-      await sendText(sender, chat, text);
-      return reply(200, { status: "sent" });
+      const delivery = await within(
+        sender.send({ chat, content: { kind: "text", text } }),
+        NOTIFY_WAIT_MS
+      );
+      if (delivery.kind === "sent") return reply(200, { status: "sent" });
+      if (delivery.kind === "queued") return reply(202, { status: "queued" });
+      throw new Error(`Send ${delivery.kind}: ${delivery.reason}`);
     } catch (error) {
       log("error", "Could not send the requested message", {
         error: error instanceof Error ? error.message : String(error),

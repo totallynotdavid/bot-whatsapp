@@ -46,6 +46,7 @@ describe("run", () => {
     const { start, transport, builtCount } = setup();
 
     running = await start();
+    await running.container.bot.idle();
 
     expect(builtCount()).toBe(1);
     expect(transport.events).toEqual(["start"]);

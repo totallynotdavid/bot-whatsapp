@@ -80,12 +80,14 @@ export class Bot {
     this.outbox.start();
   }
 
-  // Stops taking events and finishes what it can. Sends that must wait stay
-  // queued. The transport stays connected until the caller stops it.
+  // Stops taking events and finishes what it can. Sends that must wait, and
+  // sends made after this resolves, stay queued. The transport stays connected
+  // until the caller stops it.
   async drain(): Promise<void> {
     await this.options.transport.stopReceiving();
     this.outbox.close();
     await this.idle();
+    this.outbox.seal();
   }
 
   async idle(): Promise<void> {
@@ -206,6 +208,7 @@ export class Bot {
   private async report(input: CommandInput, error: unknown): Promise<void> {
     const failure = error instanceof Error ? error : new Error(String(error));
     this.options.log("error", "Message processing failed", {
+      messageId: input.message.ref.id,
       error: failure.message,
       stack: failure.stack,
     });

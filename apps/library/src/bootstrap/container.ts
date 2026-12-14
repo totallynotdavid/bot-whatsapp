@@ -1,11 +1,13 @@
+import { Bot } from "@bot-whatsapp/core";
 import type { Transport } from "@bot-whatsapp/transport";
 import { FakeTransport } from "@bot-whatsapp/transport/fake";
 import type { Logger, QrHandler } from "@bot-whatsapp/whatsapp";
 import { openDatabase, type DatabaseSync } from "@bot-whatsapp/whatsapp/sqlite";
 import { renderQrToTerminal } from "@bot-whatsapp/whatsapp/terminal-qr";
-import { createCommands } from "../application/commands";
-import { MessageHandler } from "../application/handlers/message-handler";
+import { createLibraryModule } from "../application/commands";
+import { createLibraryHooks } from "../application/hooks";
 import type { Config } from "../config";
+import { COMPLETE_EMOJI } from "../config/constants";
 import {
   createNotifyHandler,
   createNotifyServer,
@@ -26,7 +28,7 @@ import {
 export interface Container {
   readonly db: DatabaseSync;
   readonly transport: Transport;
-  readonly handler: MessageHandler;
+  readonly bot: Bot;
   readonly notifyServer: NotifyServer;
   readonly ownerPhone: string;
 }
@@ -71,7 +73,6 @@ export async function buildContainer(
         onQr: renderQr,
       });
 
-  const messaging = retryingMediaDownloads(transport);
   const now = () => new Date();
 
   const attendanceStore = new SqliteAttendanceStore(db);
@@ -79,8 +80,8 @@ export async function buildContainer(
     attendanceStore.registerLibrarian(config.OWNER_PHONE, "Bibliotecario");
   }
 
-  const commands = createCommands({
-    messaging,
+  const library = createLibraryModule({
+    media: retryingMediaDownloads(transport),
     attendance: retryingReads(attendanceStore),
     photos: new LocalPhotoStorage(config.PHOTOS_DIR),
     images: retryingImageDownloads(new LocalPhotoReader(config.PHOTOS_DIR)),
@@ -88,20 +89,30 @@ export async function buildContainer(
     now,
   });
 
+  const bot = new Bot({
+    transport,
+    db,
+    log,
+    prefix: config.COMMAND_PREFIX,
+    modules: [library],
+    hooks: createLibraryHooks(
+      new SqliteEventLog(db),
+      config.COMMAND_PREFIX,
+      now
+    ),
+    reactions: { done: COMPLETE_EMOJI },
+  });
+
   return {
     db,
     transport,
-    handler: new MessageHandler(
-      commands,
-      messaging,
-      new SqliteEventLog(db),
-      config.COMMAND_PREFIX,
-      log,
-      now
-    ),
+    bot,
     notifyServer: createNotifyServer(
       createNotifyHandler(
-        messaging,
+        {
+          parseChat: (input) => transport.parseChat(input),
+          send: (request) => bot.send(request),
+        },
         config.OWNER_PHONE,
         log,
         config.NOTIFY_TOKEN

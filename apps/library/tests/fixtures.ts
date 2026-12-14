@@ -1,17 +1,22 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Bot } from "@bot-whatsapp/core";
 import type {
   ChatRef,
   DownloadedMedia,
   Inbound,
   MediaRef,
   MediaType,
+  Message,
 } from "@bot-whatsapp/transport";
 import { FakeTransport as SharedFakeTransport } from "@bot-whatsapp/transport/fake";
 import type { Logger, LogLevel } from "@bot-whatsapp/whatsapp";
+import { openDatabase } from "@bot-whatsapp/whatsapp/sqlite";
 import type { CommandDeps } from "../src/application/command-deps";
-import type { Message } from "../src/domain/message";
+import { createLibraryModule } from "../src/application/commands";
+import { createLibraryHooks } from "../src/application/hooks";
+import { COMPLETE_EMOJI } from "../src/config/constants";
 import type { AttendanceStore } from "../src/application/ports/attendance-store";
 import type { EventLog } from "../src/application/ports/event-log";
 import type {
@@ -34,15 +39,18 @@ export const GROUP_CHAT: ChatRef = {
   kind: "group",
 };
 
-export function makeMessage(overrides: Partial<Message> = {}): Message {
+// A bot answers a message id once, so a test that sends two gives each its own.
+export function makeMessage({
+  id = "msg-1",
+  senderPhone = LIBRARIAN_PHONE,
+  ...overrides
+}: Partial<Message> & { id?: string; senderPhone?: string } = {}): Message {
   const chat = overrides.chat ?? GROUP_CHAT;
-  const senderPhone = overrides.senderPhone ?? LIBRARIAN_PHONE;
   return {
-    ref: { chat, id: "msg-1" },
+    ref: { chat, id },
     chat,
     chatName: "Biblioteca",
     sender: { id: senderPhone, phone: senderPhone },
-    senderPhone,
     senderName: "Ana",
     text: "",
     timestamp: new Date("2025-03-10T14:00:00Z"),
@@ -241,10 +249,10 @@ class FakePhotoStorage implements PhotoStorage {
   }
 }
 
-// Serves image content by URL from memory and tracks each temp file it made.
+// Serves image content by URL from memory as files, as the photo store does.
 export class FakeImageDownloader implements ImageDownloader {
   readonly contents = new Map<string, string>();
-  readonly disposed: string[] = [];
+  readonly files: string[] = [];
   attempts = 0;
   private failures = 0;
   private counter = 0;
@@ -266,14 +274,9 @@ export class FakeImageDownloader implements ImageDownloader {
     const directory = await mkdtemp(join(tmpdir(), "library-test-"));
     const filePath = join(directory, `image-${this.counter++}.jpg`);
     await writeFile(filePath, content);
+    this.files.push(filePath);
 
-    return {
-      filePath,
-      dispose: async () => {
-        this.disposed.push(filePath);
-        await rm(directory, { recursive: true, force: true });
-      },
-    };
+    return { filePath };
   }
 }
 
@@ -320,7 +323,7 @@ export function makeWorld(): World {
     logs: entries,
     clock: new Date(2025, 2, 10, 9, 5),
     deps: {
-      messaging: transport,
+      media: transport,
       attendance,
       photos,
       images,
@@ -329,4 +332,26 @@ export function makeWorld(): World {
     },
   };
   return world;
+}
+
+// The library as the container wires it, over the fakes. `deliver` resolves
+// once the bot has answered.
+export async function startLibrary(world: World, prefix = "!") {
+  const bot = new Bot({
+    transport: world.transport,
+    db: openDatabase(":memory:"),
+    log: world.deps.log,
+    prefix,
+    modules: [createLibraryModule(world.deps)],
+    hooks: createLibraryHooks(world.events, prefix, world.deps.now),
+    reactions: { done: COMPLETE_EMOJI },
+  });
+  await bot.start(() => {});
+  return {
+    bot,
+    async deliver(message: Message): Promise<void> {
+      await world.transport.deliver(message);
+      await bot.idle();
+    },
+  };
 }

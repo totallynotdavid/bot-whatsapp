@@ -194,6 +194,24 @@ describe("outbox", () => {
     await vi.waitFor(() => expect(existsSync(file)).toBe(false));
   });
 
+  test("a send after the drain waits for the next start", async () => {
+    const first = await start();
+    await first.bot.drain();
+
+    await expect(
+      first.bot.send({
+        chat: chat(first.transport),
+        content: { kind: "text", text: "late" },
+      })
+    ).resolves.toEqual({ kind: "queued" });
+    await first.bot.idle();
+    expect(first.texts()).toEqual([]);
+
+    const second = await start({ db: first.db });
+    await second.bot.idle();
+    expect(second.texts()).toEqual(["late"]);
+  });
+
   test("bytes given in memory are still the same bytes after queueing", async () => {
     const { bot, transport } = await start();
 

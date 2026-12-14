@@ -64,10 +64,12 @@ describe("library SQLite repositories and local storage", () => {
         commandId: "!abierto",
         commandName: "abierto",
         message: msg,
+        phone: "51911111111",
         at: t1,
       });
       await log.failed({
         message: msg,
+        phone: "51911111111",
         error: new Error("sensitive message text"),
         at: t1,
       });
@@ -93,7 +95,6 @@ describe("library SQLite repositories and local storage", () => {
       const key = await storage.upload("51911111111", Buffer.from("jpeg-data"));
       const downloaded = await reader.download(key);
       expect(readFileSync(downloaded.filePath, "utf8")).toBe("jpeg-data");
-      await downloaded.dispose();
 
       await expect(reader.download("../etc/passwd")).rejects.toThrow(
         /Invalid photo path/

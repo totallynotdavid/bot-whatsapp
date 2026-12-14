@@ -9,7 +9,6 @@ import {
   FakeAttendanceStore,
   FakeImageDownloader,
   FakeTransport,
-  GROUP_CHAT,
   LIBRARIAN_PHONE,
   makePhotoMessage,
 } from "./fixtures";
@@ -121,10 +120,9 @@ describe("retryingImageDownloads", () => {
     images.contents.set("https://files.example/a.jpg", "photo");
     images.failNext(2);
 
-    const image = await retryingImageDownloads(images, noSleep).download(
+    await retryingImageDownloads(images, noSleep).download(
       "https://files.example/a.jpg"
     );
-    await image.dispose();
 
     expect(images.attempts).toBe(3);
   });
@@ -135,37 +133,11 @@ describe("retryingMediaDownloads", () => {
     const transport = new FakeTransport();
     transport.attachMedia("msg-1", "jpeg-bytes");
     transport.failNextDownloads(2);
-    const messaging = retryingMediaDownloads(transport, noSleep);
+    const source = retryingMediaDownloads(transport, noSleep);
 
-    const media = await messaging.download(makePhotoMessage("!abierto").media!);
+    const media = await source.download(makePhotoMessage("!abierto").media!);
 
     expect(media.data.toString()).toBe("jpeg-bytes");
     expect(transport.downloadAttempts).toBe(3);
-  });
-
-  test("sends once: a send that fails may have been delivered", async () => {
-    const transport = new FakeTransport();
-    const messaging = retryingMediaDownloads(transport, noSleep);
-    transport.failNextSend("ambiguous");
-
-    const outcome = await messaging.send(GROUP_CHAT, {
-      kind: "text",
-      text: "hola",
-    });
-
-    expect(outcome.kind).toBe("ambiguous");
-    expect(transport.texts).toEqual([]);
-  });
-
-  test("passes reactions and chat addresses straight through", async () => {
-    const transport = new FakeTransport();
-    const messaging = retryingMediaDownloads(transport, noSleep);
-
-    await messaging.reactions?.react(makePhotoMessage("!abierto").ref, "✅");
-
-    expect(transport.emojis).toEqual([{ messageId: "msg-1", emoji: "✅" }]);
-    expect(messaging.parseChat("51999999999")).toEqual(
-      transport.directChat("51999999999")
-    );
   });
 });

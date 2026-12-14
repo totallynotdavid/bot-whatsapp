@@ -48,9 +48,15 @@ curl -X POST http://127.0.0.1:6000/send-message \
 When `NOTIFY_TOKEN` is set, requests without the matching Bearer token receive
 `401`. Leave `HTTP_HOST=127.0.0.1` when omitting `NOTIFY_TOKEN`.
 
+| Response                  | Means                                                              |
+| ------------------------- | ------------------------------------------------------------------ |
+| `200 {"status":"sent"}`   | WhatsApp accepted the message.                                     |
+| `202 {"status":"queued"}` | Not sent within 15 seconds. It stays queued; do not send it again. |
+| `500 {"status":"error"}`  | The send failed for good.                                          |
+
 ## Shutdown
 
 [`lifecycle.ts`](../apps/library/src/bootstrap/lifecycle.ts) handles termination
 once: `SIGINT` or `SIGTERM` exits `0`, and fatal session closes exit `1` so a
-process supervisor can restart it. It stops intake, closes the HTTP server,
-closes SQLite, and disconnects Baileys within 15 seconds.
+process supervisor can restart it. It stops intake, finishes running commands,
+closes the HTTP server and SQLite, and disconnects Baileys within 15 seconds.

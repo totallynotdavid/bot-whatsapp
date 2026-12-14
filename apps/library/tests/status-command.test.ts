@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { createStatusCommand } from "../src/application/commands/status-command";
 import type { AttendanceAction } from "../src/domain/attendance";
 import {
   GROUP_CHAT,
   LIBRARIAN_PHONE,
   makeMessage,
   makeWorld,
+  startLibrary,
   type World,
 } from "./fixtures";
 
@@ -18,14 +18,9 @@ function seed(world: World, action: AttendanceAction, hour: number) {
   });
 }
 
-async function statusReply(
-  world: World,
-  expectedOutcome = "completed"
-): Promise<string | undefined> {
-  const outcome = await createStatusCommand(world.deps).run(
-    makeMessage({ text: "!estado" })
-  );
-  expect(outcome).toBe(expectedOutcome);
+async function statusReply(world: World): Promise<string | undefined> {
+  const library = await startLibrary(world);
+  await library.deliver(makeMessage({ text: "!estado" }));
   expect(
     world.transport.texts.every((sent) => sent.chatId === GROUP_CHAT.id)
   ).toBe(true);
@@ -92,12 +87,15 @@ describe("!estado", () => {
     const world = makeWorld();
     world.attendance.failReads = true;
 
-    expect(await statusReply(world, "failed")).toBe(
+    expect(await statusReply(world)).toBe(
       "Error al obtener el estado de la biblioteca"
     );
-    expect(world.logs[0]).toMatchObject({
-      level: "error",
-      metadata: { error: "database down" },
-    });
+    expect(world.transport.emojis).toEqual([]);
+    expect(world.logs).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        metadata: { error: "database down" },
+      })
+    );
   });
 });

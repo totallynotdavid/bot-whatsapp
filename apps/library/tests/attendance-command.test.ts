@@ -1,12 +1,20 @@
+import type { Message } from "@bot-whatsapp/transport";
 import { describe, expect, test } from "vitest";
-import { createAttendanceCommand } from "../src/application/commands/attendance-command";
 import {
   GROUP_CHAT,
+  LIBRARIAN_PHONE,
   makeAttachmentMessage,
   makeMessage,
   makePhotoMessage,
   makeWorld,
+  startLibrary,
+  type World,
 } from "./fixtures";
+
+async function send(world: World, message: Message): Promise<void> {
+  const library = await startLibrary(world);
+  await library.deliver(message);
+}
 
 describe.each([
   {
@@ -23,43 +31,38 @@ describe.each([
   test("stores the photo, records who did it and when, and confirms", async () => {
     const world = makeWorld();
     world.transport.attachMedia("msg-1", "jpeg-bytes");
-    const message = makePhotoMessage(`!${name}`);
 
-    const outcome = await createAttendanceCommand(action, world.deps).run(
-      message
-    );
+    await send(world, makePhotoMessage(`!${name}`));
 
-    expect(outcome).toBe("completed");
     expect(world.photos.uploads).toEqual([
-      { managerNumber: message.senderPhone, content: "jpeg-bytes" },
+      { managerNumber: LIBRARIAN_PHONE, content: "jpeg-bytes" },
     ]);
     expect(world.attendance.records).toEqual([
       {
         action,
-        managerNumber: message.senderPhone,
-        imageUrl: `https://files.example/${message.senderPhone}/1.jpg`,
+        managerNumber: LIBRARIAN_PHONE,
+        imageUrl: `https://files.example/${LIBRARIAN_PHONE}/1.jpg`,
         timestamp: world.clock,
       },
     ]);
     expect(world.transport.texts).toEqual([
       { chatId: GROUP_CHAT.id, text: confirmation },
     ]);
+    expect(world.transport.emojis).toHaveLength(1);
   });
 
   test("asks for a photo when the message has none, and records nothing", async () => {
     const world = makeWorld();
 
-    const outcome = await createAttendanceCommand(action, world.deps).run(
-      makeMessage({ text: `!${name}` })
-    );
+    await send(world, makeMessage({ text: `!${name}` }));
 
-    expect(outcome).toBe("failed");
     expect(world.transport.texts).toEqual([
       {
         chatId: GROUP_CHAT.id,
         text: "Por favor envía una foto de la biblioteca para confirmar tu ingreso/salida.",
       },
     ]);
+    expect(world.transport.emojis).toEqual([]);
     expect(world.photos.uploads).toEqual([]);
     expect(world.attendance.records).toEqual([]);
   });
@@ -67,9 +70,7 @@ describe.each([
   test("asks for a photo when the attachment is a video", async () => {
     const world = makeWorld();
 
-    await createAttendanceCommand(action, world.deps).run(
-      makeAttachmentMessage(`!${name}`, "video")
-    );
+    await send(world, makeAttachmentMessage(`!${name}`, "video"));
 
     expect(world.transport.texts[0]?.text).toContain("envía una foto");
     expect(world.attendance.records).toEqual([]);
@@ -78,19 +79,19 @@ describe.each([
   test("reports a problem and records nothing when the photo cannot be downloaded", async () => {
     const world = makeWorld();
 
-    const outcome = await createAttendanceCommand(action, world.deps).run(
-      makePhotoMessage(`!${name}`)
-    );
+    await send(world, makePhotoMessage(`!${name}`));
 
-    expect(outcome).toBe("failed");
     expect(world.transport.texts).toEqual([
       { chatId: GROUP_CHAT.id, text: "Houston, tenemos un problema." },
     ]);
+    expect(world.transport.emojis).toEqual([]);
     expect(world.attendance.records).toEqual([]);
-    expect(world.logs.at(-1)).toMatchObject({
-      level: "error",
-      message: "Could not register attendance",
-    });
+    expect(world.logs).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        message: "Could not register attendance",
+      })
+    );
   });
 
   test("reports a problem and records nothing when the upload fails", async () => {
@@ -98,14 +99,12 @@ describe.each([
     world.transport.attachMedia("msg-1", "jpeg-bytes");
     world.photos.fail = true;
 
-    const outcome = await createAttendanceCommand(action, world.deps).run(
-      makePhotoMessage(`!${name}`)
-    );
+    await send(world, makePhotoMessage(`!${name}`));
 
-    expect(outcome).toBe("failed");
     expect(world.transport.texts[0]?.text).toBe(
       "Houston, tenemos un problema."
     );
+    expect(world.transport.emojis).toEqual([]);
     expect(world.attendance.records).toEqual([]);
   });
 });

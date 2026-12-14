@@ -45,10 +45,6 @@ export class LocalPhotoReader implements ImageDownloader {
     if (!filePath.startsWith(this.root + sep)) {
       throw new Error(`Invalid photo path: ${key}`);
     }
-    return {
-      filePath,
-      // Local photos are persisted files, not temp downloads.
-      dispose: async () => {},
-    };
+    return { filePath };
   }
 }

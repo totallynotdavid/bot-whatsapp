@@ -5,8 +5,6 @@ export interface PhotoStorage {
 
 export interface DownloadedImage {
   readonly filePath: string;
-  // The file is a temp file; the caller disposes it once it is sent.
-  dispose(): Promise<void>;
 }
 
 export interface ImageDownloader {

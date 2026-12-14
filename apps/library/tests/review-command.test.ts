@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { createReviewCommand } from "../src/application/commands/review-command";
 import {
   GROUP_CHAT,
   LIBRARIAN_PHONE,
   makeMessage,
   makeWorld,
+  startLibrary,
   type World,
 } from "./fixtures";
 
@@ -23,8 +23,10 @@ function seedOpening(
   });
 }
 
-const run = (world: World) =>
-  createReviewCommand(world.deps).run(makeMessage({ text: "!revisar" }));
+async function run(world: World): Promise<void> {
+  const library = await startLibrary(world);
+  await library.deliver(makeMessage({ text: "!revisar" }));
+}
 
 describe("!revisar", () => {
   test("sends each of today's opening photos, in order, captioned with who and when", async () => {
@@ -62,15 +64,16 @@ describe("!revisar", () => {
     expect(world.transport.texts).toEqual([]);
   });
 
-  test("deletes each downloaded photo once it is sent", async () => {
+  // The file a photo is read from is the stored one, not a temporary copy.
+  test("keeps the stored photo after sending it", async () => {
     const world = makeWorld();
     world.images.contents.set("https://files.example/a.jpg", "photo-a");
     seedOpening(world, new Date(2025, 2, 10, 8), "https://files.example/a.jpg");
 
     await run(world);
 
-    expect(world.images.disposed).toHaveLength(1);
-    expect(existsSync(world.images.disposed[0]!)).toBe(false);
+    expect(world.images.files).toHaveLength(1);
+    expect(existsSync(world.images.files[0]!)).toBe(true);
   });
 
   test("leaves out openings from other days and closings", async () => {
@@ -109,12 +112,13 @@ describe("!revisar", () => {
   test("says nobody opened the library when there are no openings today", async () => {
     const world = makeWorld();
 
-    expect(await run(world)).toBe("completed");
+    await run(world);
 
     expect(world.transport.texts).toEqual([
       { chatId: GROUP_CHAT.id, text: "Hoy nadie abrió la biblioteca." },
     ]);
     expect(world.transport.images).toEqual([]);
+    expect(world.transport.emojis).toHaveLength(1);
   });
 
   test("captions with the number when the opener is not a known librarian", async () => {
@@ -137,14 +141,15 @@ describe("!revisar", () => {
     const world = makeWorld();
     world.attendance.failReads = true;
 
-    expect(await run(world)).toBe("failed");
+    await run(world);
 
     expect(world.transport.texts).toEqual([
       { chatId: GROUP_CHAT.id, text: "Hubo un error al obtener las imágenes." },
     ]);
+    expect(world.transport.emojis).toEqual([]);
   });
 
-  test("sends the other photos and names the one that cannot be downloaded", async () => {
+  test("sends the other photos and names the one that cannot be read", async () => {
     const world = makeWorld();
     world.attendance.librarians.set(LIBRARIAN_PHONE, "Ana Pérez");
     world.images.contents.set("https://files.example/a.jpg", "photo-a");
@@ -161,9 +166,8 @@ describe("!revisar", () => {
       "https://files.example/c.jpg"
     );
 
-    const outcome = await run(world);
+    await run(world);
 
-    expect(outcome).toBe("failed");
     expect(world.transport.images.map((sent) => sent.content)).toEqual([
       "photo-a",
       "photo-c",
@@ -174,9 +178,10 @@ describe("!revisar", () => {
         text: "No se pudieron enviar estas fotos:\n- Ana Pérez: 9:30 AM",
       },
     ]);
+    expect(world.transport.emojis).toEqual([]);
     expect(world.logs).toContainEqual({
       level: "error",
-      message: "Could not send an opening photo",
+      message: "Could not read an opening photo",
       metadata: {
         imageUrl: "https://files.example/missing.jpg",
         error: "no image at https://files.example/missing.jpg",
@@ -184,24 +189,23 @@ describe("!revisar", () => {
     });
   });
 
-  test("keeps going and names every photo that cannot be sent, deleting each download", async () => {
+  test("keeps going and names a photo that cannot be sent", async () => {
     const world = makeWorld();
     world.images.contents.set("https://files.example/a.jpg", "photo-a");
     world.images.contents.set("https://files.example/b.jpg", "photo-b");
     seedOpening(world, new Date(2025, 2, 10, 8), "https://files.example/a.jpg");
     seedOpening(world, new Date(2025, 2, 10, 9), "https://files.example/b.jpg");
-    world.transport.failNextSend("transient");
+    world.transport.failNextSend("permanent");
 
-    const outcome = await run(world);
+    await run(world);
 
-    expect(outcome).toBe("failed");
     expect(world.transport.images.map((sent) => sent.content)).toEqual([
       "photo-b",
     ]);
-    expect(world.images.disposed).toHaveLength(2);
     expect(world.transport.texts.map((sent) => sent.text)).toEqual([
       `No se pudieron enviar estas fotos:\n- ${LIBRARIAN_PHONE}: 8:00 AM`,
     ]);
+    expect(world.transport.emojis).toEqual([]);
   });
 
   test("still captions a photo when the librarian lookup fails", async () => {
@@ -210,11 +214,11 @@ describe("!revisar", () => {
     seedOpening(world, new Date(2025, 2, 10, 8), "https://files.example/a.jpg");
     world.attendance.failLibrarianLookups = true;
 
-    const outcome = await run(world);
+    await run(world);
 
-    expect(outcome).toBe("completed");
     expect(world.transport.images[0]?.caption).toBe(
       `${LIBRARIAN_PHONE}: 8:00 AM`
     );
+    expect(world.transport.emojis).toHaveLength(1);
   });
 });

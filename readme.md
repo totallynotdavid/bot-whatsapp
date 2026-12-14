@@ -30,9 +30,10 @@ Run the library attendance bot offline with
 
 ## Features
 
-- **Capability-split transport (`@bot-whatsapp/whatsapp`):** Narrow interfaces
-  (`AddressMapper`, `TextSender`, `MediaSender`, `GroupModeration`,
-  `MediaTransfer`, `SessionLifecycle`), `FakeTransport`, and `runRepl`.
+- **Transport contract (`@bot-whatsapp/transport`):** One interface for a chat
+  network, with optional capabilities, `FakeTransport`, and `runRepl`.
+- **Core (`@bot-whatsapp/core`):** Command dispatch, message dedupe, and a
+  persistent send queue with retries.
 - **Baileys adapter (`@bot-whatsapp/whatsapp-baileys`):** WhatsApp Web socket
   transport with persistent SQLite message storage (`baileys_messages`).
 - **Community bot (`@bot-whatsapp/community`):** Stickers (`/sticker`),

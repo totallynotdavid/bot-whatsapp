@@ -31,7 +31,7 @@ export class SqliteEventLog implements EventLog {
       )
       .run(
         entry.commandId,
-        redactPhone(entry.message.senderPhone),
+        redactPhone(entry.phone),
         entry.commandName,
         entry.at.toISOString()
       );
@@ -44,7 +44,7 @@ export class SqliteEventLog implements EventLog {
       )
       .run(
         entry.message.ref.id,
-        redactPhone(entry.message.senderPhone),
+        redactPhone(entry.phone),
         entry.at.toISOString(),
         redactError(entry.error)
       );

@@ -66,6 +66,7 @@ export class Outbox {
   private readonly waiters = new Map<number, (outcome: Delivery) => void>();
   private nextSlot = 0;
   private closing = false;
+  private sealed = false;
 
   constructor(private readonly options: OutboxOptions) {
     this.transport = options.transport;
@@ -124,6 +125,7 @@ export class Outbox {
   // to wait resolves as queued.
   send(request: SendRequest): Promise<Delivery> {
     const seq = this.insert(request);
+    if (this.sealed) return Promise.resolve({ kind: "queued" });
     const outcome = new Promise<Delivery>((resolve) => {
       this.waiters.set(seq, resolve);
     });
@@ -140,6 +142,11 @@ export class Outbox {
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
     for (const chatId of chats) this.drain(chatId);
+  }
+
+  // Later sends are only queued: the database and transport are about to close.
+  seal(): void {
+    this.sealed = true;
   }
 
   async idle(): Promise<void> {

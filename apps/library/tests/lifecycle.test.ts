@@ -1,26 +1,27 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { describe, expect, test } from "vitest";
+import { Bot } from "@bot-whatsapp/core";
+import { openDatabase } from "@bot-whatsapp/whatsapp/sqlite";
+import { describe, expect, test, vi } from "vitest";
 import { start, stop } from "../src/bootstrap/lifecycle";
-import type { Message } from "../src/domain/message";
-import {
-  FakeTransport,
-  makeMessage,
-  OWNER_PHONE,
-  recordingLogger,
-} from "./fixtures";
+import { FakeTransport, OWNER_PHONE, recordingLogger } from "./fixtures";
 
 const noShutdown = async (): Promise<void> => {};
 
 function makeTargets() {
   const transport = new FakeTransport();
   const order = transport.events;
+  const { log, entries } = recordingLogger();
+  const bot = new Bot({
+    transport,
+    db: openDatabase(":memory:"),
+    log,
+    prefix: "!",
+    modules: [],
+  });
   const targets = {
     transport,
-    handler: {
-      handle: async (_message: Message) => {},
-      isCommand: () => true,
-    },
+    bot,
     notifyServer: {
       start: () => {
         order.push("server start");
@@ -37,14 +38,15 @@ function makeTargets() {
     },
     ownerPhone: OWNER_PHONE,
   };
-  return { transport, targets, ...recordingLogger() };
+  return { transport, bot, targets, log, entries };
 }
 
 describe("start", () => {
   test("connects, then serves and tells the owner", async () => {
-    const { transport, targets, log } = makeTargets();
+    const { transport, bot, targets, log } = makeTargets();
 
     await start(targets, log, noShutdown);
+    await bot.idle();
 
     expect(transport.events).toEqual(["start", "server start"]);
     expect(transport.texts).toEqual([
@@ -52,32 +54,30 @@ describe("start", () => {
     ]);
   });
 
-  test("names a sender by phone, asking the contacts when the message has none", async () => {
-    const { transport, targets, log } = makeTargets();
-    const phones: string[] = [];
-    targets.handler.handle = async (message) => {
-      phones.push(message.senderPhone);
-    };
-    Object.assign(transport, {
-      contacts: { phoneOf: async () => "51977777777" },
-    });
-    await start(targets, log, noShutdown);
-
-    await transport.deliver(
-      makeMessage({ text: "!estado", sender: { id: "opaque-1" } })
-    );
-
-    expect(phones).toEqual(["51977777777"]);
-  });
-
   test("starts even when the owner cannot be notified", async () => {
     const { transport, targets, log, entries } = makeTargets();
-    transport.failNextSend("transient", "connection closed");
+    transport.failNextSend("permanent", "not on WhatsApp");
 
-    await expect(start(targets, log, noShutdown)).resolves.toBeUndefined();
+    await start(targets, log, noShutdown);
 
     expect(transport.events).toContain("server start");
-    expect(entries.map((entry) => entry.level)).toEqual(["info", "warn"]);
+    await vi.waitFor(() =>
+      expect(entries).toContainEqual({
+        level: "warn",
+        message: "Could not notify the owner of the start",
+        metadata: { error: "Send permanent: not on WhatsApp" },
+      })
+    );
+  });
+
+  test("does not wait for an owner notice that keeps retrying", async () => {
+    const { transport, bot, targets, log } = makeTargets();
+    transport.failNextSend("transient");
+
+    await start(targets, log, noShutdown);
+
+    expect(transport.texts).toEqual([]);
+    await bot.drain();
   });
 
   test("does not open the notify server when the connection fails", async () => {
