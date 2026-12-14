@@ -1,14 +1,14 @@
-# WhatsAppBot
+# bot-whatsapp
 
-A modular TypeScript/Bun WhatsApp bot toolkit and two self-hosted example bots
-backed by SQLite (`node:sqlite`, WAL mode) and `ffmpeg` — with zero external
-infrastructure (no Supabase, no Redis, no headless Chrome).
+A self-hosted TypeScript and Bun toolkit for WhatsApp bots, with two runnable
+applications (`apps/community` and `apps/library`) backed by SQLite
+(`node:sqlite`) and `ffmpeg`. It connects through WhatsApp Web as a linked
+device via Baileys.
 
-## Try it offline
+## Install and try offline
 
-You need [mise](https://mise.jdx.dev) (installs Bun, Node, and `ffmpeg` at the
-versions in `mise.toml`). No phone or database setup is needed to try the
-offline REPL:
+Install the toolchain with [mise](https://mise.jdx.dev) (Bun, Node, and
+`ffmpeg`), install dependencies, and start the offline REPL:
 
 ```bash
 git clone https://github.com/totallynotdavid/bot-whatsapp
@@ -23,42 +23,33 @@ OWNER_PHONE=51999999999 bun run repl
 Offline REPL ready (:group [id], :dm, :user <phone>, :admin on|off, :quit)
 /help
 bot> 🤖 *Comandos del bot*
-...
 ```
 
-## Workspace layout
-
-A Bun workspace with one lockfile and one set of checks (`bun run check`).
-
-| Path                        | Holds                                                                                                                                                                      |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/whatsapp`         | Capability-split transport interfaces, SQLite opener, feature switches, moderation guardrails, media converters, bounded queue, rate limiter, fake transport, and REPL.    |
-| `packages/whatsapp-baileys` | [Baileys](https://github.com/WhiskeySockets/Baileys) transport adapter with SQLite message persistence.                                                                    |
-| `apps/whatsapp-bot`         | General-purpose Spanish bot: stickers (`/sticker`), OpenAI-compatible TTS (`/say`), LaTeX (`/tex`), moderation (`/kick`, `/warn`), per-chat `/features`, and group gating. |
-| `apps/sumibot`              | [SumiBot](apps/sumibot/readme.md): library attendance example bot over SQLite, local photo storage, and an HTTP `/send-message` hook.                                      |
+Run the library attendance bot offline with
+`OWNER_PHONE=51999999999 bun run repl:library`.
 
 ## Features
 
-- **Capability-split transport seam (`@bot-whatsapp/whatsapp`):** Narrow
-  contracts (`AddressMapper`, `TextSender`, `MediaSender`, `GroupModeration`,
-  `MediaTransfer`, `SessionLifecycle`) plus `FakeTransport` and `runRepl`.
-- **Zero-infra persistence:** `node:sqlite` in WAL mode stores users, groups,
-  per-chat feature switches, moderation logs, and Baileys message history across
-  restarts.
-- **Stickers & audio (`@bot-whatsapp/whatsapp/media`):** Pure-`ffmpeg`
-  progressive WebP ladder (100 KB static / 500 KB animated ceilings, 512x512
-  transparent canvas) and mono 48 kHz Ogg/Opus voice-note encoding verified with
-  `ffprobe`.
-- **Single feature registry:** One definition drives execution, `/features`, and
-  `/help` discovery.
-- **Moderation guardrails:** Blocks self/bot removal, enforces warn-first
-  windows and per-group daily removal caps, and logs every action in SQLite.
+- **Capability-split transport (`@bot-whatsapp/whatsapp`):** Narrow interfaces
+  (`AddressMapper`, `TextSender`, `MediaSender`, `GroupModeration`,
+  `MediaTransfer`, `SessionLifecycle`), `FakeTransport`, and `runRepl`.
+- **Baileys adapter (`@bot-whatsapp/whatsapp-baileys`):** WhatsApp Web socket
+  transport with persistent SQLite message storage (`baileys_messages`).
+- **Community bot (`@bot-whatsapp/community`):** Stickers (`/sticker`),
+  OpenAI-compatible TTS voice notes (`/say`), LaTeX math rendering (`/tex`),
+  moderation (`/kick`, `/warn`), per-chat `/features`, and group gating.
+- **Library bot (`@bot-whatsapp/library`):** Spanish attendance logging
+  (`!abierto`, `!cerrado`, `!estado`, `!revisar`) with local photo storage and
+  an HTTP `POST /send-message` hook.
+- **Pure-`ffmpeg` media (`@bot-whatsapp/whatsapp/media`):** Progressive 512x512
+  WebP sticker ladder (100 KB static, 500 KB and 6s animated ceilings) and mono
+  48 kHz Ogg/Opus voice-note encoding.
+- **Moderation guardrails:** Hard blocks on removing the bot or caller,
+  warn-first windows, per-group daily kick caps, and SQLite audit logging.
 
-## Documentation
+## More
 
-- [WhatsAppBot manual](apps/whatsapp-bot/docs/readme.md): setup, configuration,
-  commands, deployment, and architecture.
-- [SumiBot](apps/sumibot/readme.md): SQLite + local-storage example bot.
+- [Manual](docs/readme.md): setup, configuration, commands, and architecture.
 - [Contributing](.github/contributing.md): set up, check, and change the code.
 
 ## License

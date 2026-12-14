@@ -14,17 +14,8 @@
         "vitest": "^5.1.2",
       },
     },
-    "apps/sumibot": {
-      "name": "@bot-whatsapp/sumibot",
-      "version": "0.2.0",
-      "dependencies": {
-        "@bot-whatsapp/whatsapp": "workspace:*",
-        "@bot-whatsapp/whatsapp-baileys": "workspace:*",
-        "zod": "^4.6.7",
-      },
-    },
-    "apps/whatsapp-bot": {
-      "name": "@bot-whatsapp/whatsapp-bot",
+    "apps/community": {
+      "name": "@bot-whatsapp/community",
       "version": "1.9.7",
       "dependencies": {
         "@bot-whatsapp/whatsapp": "workspace:*",
@@ -35,6 +26,15 @@
       },
       "devDependencies": {
         "shx": "^0.4.0",
+      },
+    },
+    "apps/library": {
+      "name": "@bot-whatsapp/library",
+      "version": "0.2.0",
+      "dependencies": {
+        "@bot-whatsapp/whatsapp": "workspace:*",
+        "@bot-whatsapp/whatsapp-baileys": "workspace:*",
+        "zod": "^4.6.7",
       },
     },
     "packages/whatsapp": {
@@ -64,13 +64,13 @@
   "packages": {
     "@borewit/text-codec": ["@borewit/text-codec@0.2.3", "", {}, "sha512-49CycTz1aAZmvFcwkeFyhud1HUmRIB5Tabf7ALV+VA4Iu85MTfz2cUwzPagMFAdVBvrWdkCxG67I30tUwwpKsw=="],
 
-    "@bot-whatsapp/sumibot": ["@bot-whatsapp/sumibot@workspace:apps/sumibot"],
+    "@bot-whatsapp/community": ["@bot-whatsapp/community@workspace:apps/community"],
+
+    "@bot-whatsapp/library": ["@bot-whatsapp/library@workspace:apps/library"],
 
     "@bot-whatsapp/whatsapp": ["@bot-whatsapp/whatsapp@workspace:packages/whatsapp"],
 
     "@bot-whatsapp/whatsapp-baileys": ["@bot-whatsapp/whatsapp-baileys@workspace:packages/whatsapp-baileys"],
-
-    "@bot-whatsapp/whatsapp-bot": ["@bot-whatsapp/whatsapp-bot@workspace:apps/whatsapp-bot"],
 
     "@cacheable/memory": ["@cacheable/memory@2.2.0", "", { "dependencies": { "@cacheable/utils": "^2.5.0", "@keyv/bigmap": "^1.3.1", "hookified": "^1.15.1", "keyv": "^5.6.0" } }, "sha512-CTLKqLItRCEixEAewD3/j9DB3/o96gpTPD4eJ1v+DGOlxZRZncRQkGYqqnAGCscYd6RNeXfGeiuCphsPtqyIfQ=="],
 
