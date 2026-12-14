@@ -8,7 +8,8 @@ code.
 
 1. The transport hands each message to the [core](architecture.md#core) bot. The
    bot reads it as a command when it starts with `COMMAND_PREFIX`, and runs it
-   once. For a known command it reacts with ⏳.
+   once. For a known command it reacts with ⏳. A direct message without the
+   prefix can reach a command through [plain language](commands.md).
 2. The community [hooks](../apps/community/src/application/hooks.ts) enforce the
    per-user sliding-window `RateLimiter` (owners are exempt), then check user
    rank, group registration and activity when `requiresActiveGroup` applies, and

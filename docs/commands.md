@@ -8,6 +8,16 @@ Command names and aliases ignore case, replies are in Spanish, and unknown
 commands suggest up to three similar enabled commands. `/help` lists enabled
 commands allowed for your rank, and `/help <command>` prints usage details.
 
+## Plain language
+
+With `ROUTER_API_KEY` set, a direct message that does not start with the prefix
+goes to a model, which picks at most one of `/help`, `/say`, `/sticker` and
+`/tex`, or nothing. The pick runs as if the person had typed the command, with
+the same rank checks. `/kick`, `/warn` and the other commands are never offered.
+
+The model provider receives the text of each such message. A person gets at most
+10 of them routed per 30 seconds.
+
 ## Ranks
 
 | Rank    | Who                                                              |

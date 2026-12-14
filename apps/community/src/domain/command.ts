@@ -1,3 +1,4 @@
+import type { Tool } from "@bot-whatsapp/core";
 import type { Outgoing } from "@bot-whatsapp/transport";
 import type { Rank } from "./user";
 import type { User } from "./user";
@@ -37,5 +38,7 @@ export type CommandResult =
 
 export interface CommandHandler {
   readonly metadata: CommandMetadata;
+  // Absent when only the command text runs it.
+  readonly tool?: Tool;
   execute(context: CommandContext): Promise<CommandResult>;
 }

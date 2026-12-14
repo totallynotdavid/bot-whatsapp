@@ -1,3 +1,5 @@
+import { tool } from "@bot-whatsapp/core";
+import { z } from "zod";
 import { BaseCommand } from "./base-command";
 import type {
   CommandMetadata,
@@ -21,6 +23,17 @@ export class TexCommand extends BaseCommand {
     description: "Renderiza código LaTeX como imagen",
     usage: "tex <código LaTeX>",
   };
+
+  readonly tool = tool({
+    effect: "send",
+    description: "Render LaTeX math as an image.",
+    input: z.object({
+      code: z
+        .string()
+        .describe("The body of a LaTeX align* environment, without $ signs"),
+    }),
+    args: ({ code }) => [code],
+  });
 
   constructor(private readonly deps: Pick<CommandDeps, "latex" | "tempFiles">) {
     super();

@@ -38,6 +38,7 @@ function toCommand(
   return {
     name,
     aliases,
+    tool: handler.tool,
     async run(input): Promise<Result> {
       try {
         const message = await toMessage(input);

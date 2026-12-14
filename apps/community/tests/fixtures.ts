@@ -1,6 +1,6 @@
 import { FakeTransport, type FakeInput } from "@bot-whatsapp/transport/fake";
 import type { ChatRef, MessageRef, UserRef } from "@bot-whatsapp/transport";
-import { Bot } from "@bot-whatsapp/core";
+import { Bot, type Router } from "@bot-whatsapp/core";
 import { FeatureRegistry } from "@bot-whatsapp/whatsapp/features";
 import { ModerationGuard } from "@bot-whatsapp/whatsapp/moderation";
 import { BoundedQueue, type RateLimiter } from "@bot-whatsapp/whatsapp/runtime";
@@ -49,6 +49,7 @@ export interface BotDeps {
 }
 
 export interface BotSettings {
+  readonly router?: Router;
   readonly rateLimit?: {
     readonly limiter: RateLimiter;
     readonly ownerPhone: string;
@@ -120,6 +121,7 @@ export function makeBot(
   };
   const handlers = commands(deps).map((handler): CommandHandler => ({
     metadata: handler.metadata,
+    tool: handler.tool,
     async execute(context) {
       const result = await handler.execute(context);
       results.set(context.message.ref.id, result);
@@ -133,6 +135,7 @@ export function makeBot(
     ownerNotifier: new OwnerNotifier(transport, OWNER_PHONE),
   };
   bot = new Bot({
+    router: settings.router,
     transport,
     db,
     log,

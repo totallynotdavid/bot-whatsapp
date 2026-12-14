@@ -40,7 +40,8 @@ Run the library attendance bot offline with
   with a signed webhook handler. No app uses it yet.
 - **Community bot (`@bot-whatsapp/community`):** Stickers (`/sticker`),
   OpenAI-compatible TTS voice notes (`/say`), LaTeX math rendering (`/tex`),
-  moderation (`/kick`, `/warn`), per-chat `/features`, and group gating.
+  moderation (`/kick`, `/warn`), per-chat `/features`, and group gating. With an
+  API key, direct messages can ask for these in plain language.
 - **Library bot (`@bot-whatsapp/library`):** Spanish attendance logging
   (`!abierto`, `!cerrado`, `!estado`, `!revisar`) with local photo storage and
   an HTTP `POST /send-message` hook.

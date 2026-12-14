@@ -1,3 +1,5 @@
+import { tool } from "@bot-whatsapp/core";
+import { z } from "zod";
 import { BaseCommand } from "./base-command";
 import type {
   CommandMetadata,
@@ -16,6 +18,14 @@ export class HelpCommand extends BaseCommand {
     description: "Muestra la lista de comandos disponibles",
     usage: "help [comando]",
   };
+
+  readonly tool = tool({
+    effect: "read",
+    description:
+      "List the bot's commands, or explain one of them. Use it when asked what the bot can do.",
+    input: z.object({ command: z.string().optional() }),
+    args: ({ command }) => (command ? [command] : []),
+  });
 
   constructor(
     private readonly deps: Pick<CommandDeps, "catalog" | "features">

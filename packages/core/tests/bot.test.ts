@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { FakeTransport, type FakeOptions } from "@bot-whatsapp/transport/fake";
 import { openDatabase } from "@bot-whatsapp/whatsapp/sqlite";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { Bot, text, type BotOptions, type Command } from "../src";
+import { z } from "zod";
+import { Bot, text, tool, type BotOptions, type Command } from "../src";
 
 const PHONE = "51911111111";
 
@@ -40,6 +41,7 @@ async function start(setup: Setup = {}) {
     reactions: { done: "✅", failed: "❌" },
     hooks: setup.hooks,
     policy: setup.policy,
+    router: setup.router,
   });
   await bot.start(() => {});
   const say = async (body: string) => {
@@ -132,6 +134,74 @@ describe("commands", () => {
     await expect(
       start({ commands: [ping, { ...echo, aliases: ["p"] }] })
     ).rejects.toThrow("Command already registered: p");
+  });
+});
+
+describe("tools", () => {
+  const shout: Command = {
+    ...echo,
+    name: "shout",
+    tool: tool({
+      effect: "send",
+      description: "Shout",
+      input: z.object({ words: z.string() }),
+      args: ({ words }) => [words.toUpperCase()],
+    }),
+  };
+  const ban: Command = {
+    ...ping,
+    name: "ban",
+    aliases: [],
+    tool: tool({
+      effect: "moderate",
+      description: "Ban",
+      input: z.object({}),
+      args: () => [],
+    }),
+  };
+
+  async function routed(name: string, input: unknown) {
+    const offered: string[][] = [];
+    const bot = await start({
+      commands: [shout, ban],
+      router: async (_message, tools) => {
+        offered.push(tools.map((offer) => offer.name));
+        return { name, input };
+      },
+    });
+    return { ...bot, offered };
+  }
+
+  test("plain text in a direct chat runs the tool once, commands do not", async () => {
+    const { bot, transport, offered, say, texts } = await routed("shout", {
+      words: "hi",
+    });
+
+    const message = await say("say hi loudly");
+    await transport.redeliver(message);
+    await say("!shout typed");
+    await transport.receive({
+      from: PHONE,
+      chat: transport.groupChat("g"),
+      text: "say hi loudly",
+    });
+    await bot.idle();
+
+    expect(offered).toEqual([["shout"]]);
+    expect(texts()).toEqual([`${PHONE}: HI`, `${PHONE}: typed`]);
+  });
+
+  test.each([
+    ["a moderation tool", "ban", {}],
+    ["input that does not match", "shout", { words: 1 }],
+  ])("the router cannot run %s", async (_case, name, input) => {
+    const { bot, logs, say, texts } = await routed(name, input);
+
+    await say("do it");
+    await bot.idle();
+
+    expect(texts()).toEqual([]);
+    expect(logs).toEqual(["Could not process a message"]);
   });
 });
 

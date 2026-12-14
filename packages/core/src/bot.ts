@@ -14,6 +14,7 @@ import {
   type SendPolicy,
   type SendRequest,
 } from "./outbox";
+import type { Router, ToolOffer } from "./tool";
 
 export interface Hooks {
   // Messages this bot answers at all. Every message by default.
@@ -41,11 +42,15 @@ export interface BotOptions {
   readonly hooks?: Hooks;
   readonly reactions?: Acknowledgements;
   readonly policy?: SendPolicy;
+  // Reads direct messages that are not commands. It is never offered a
+  // `moderate` tool.
+  readonly router?: Router;
 }
 
 // One channel: its transport, the commands it answers and its queue of sends.
 export class Bot {
   private readonly commands = new Map<string, Command>();
+  private readonly offers: ToolOffer[] = [];
   private readonly inbox: Inbox;
   private readonly outbox: Outbox;
   private readonly running = new Set<Promise<void>>();
@@ -58,6 +63,11 @@ export class Bot {
             throw new Error(`Command already registered: ${name}`);
           }
           this.commands.set(name, command);
+        }
+        const { tool } = command;
+        if (tool && tool.effect !== "moderate") {
+          const { description, input } = tool;
+          this.offers.push({ name: command.name, description, input });
         }
       }
     }
@@ -118,13 +128,52 @@ export class Bot {
     if (message.unreadable) return;
     if (this.options.hooks?.listens?.(message) === false) return;
     const parsed = parseCommand(message.text, this.options.prefix);
-    if (!parsed || !this.inbox.claim(message.ref)) return;
+    if (parsed) {
+      if (!this.inbox.claim(message.ref)) return;
+      this.track(this.execute(this.input(message, parsed.name, parsed.args)));
+    } else if (this.routes(message) && this.inbox.claim(message.ref)) {
+      this.track(this.route(message));
+    }
+  }
 
-    const input = this.input(message, parsed.name, parsed.args);
-    const run = this.run(input)
-      .catch((error: unknown) => this.report(input, error))
+  // Group text never reaches the router.
+  private routes(message: Message): boolean {
+    const body = message.text.trim();
+    return (
+      this.offers.length > 0 &&
+      this.options.router !== undefined &&
+      message.chat.kind === "direct" &&
+      body !== "" &&
+      !body.startsWith(this.options.prefix)
+    );
+  }
+
+  private track(work: Promise<void>): void {
+    const run = work
+      .catch((error: unknown) =>
+        this.warn("Could not process a message", error)
+      )
       .finally(() => this.running.delete(run));
     this.running.add(run);
+  }
+
+  private async execute(input: CommandInput): Promise<void> {
+    try {
+      await this.run(input);
+    } catch (error) {
+      await this.report(input, error);
+    }
+  }
+
+  // A message the router matches to nothing gets no answer.
+  private async route(message: Message): Promise<void> {
+    const call = await this.options.router?.(message, this.offers);
+    if (!call) return;
+    const offered = this.offers.some((offer) => offer.name === call.name);
+    const tool = offered ? this.commands.get(call.name)?.tool : undefined;
+    if (!tool) throw new Error(`Router chose an unknown tool: ${call.name}`);
+    const args = tool.args(call.input);
+    await this.execute(this.input(message, call.name, args));
   }
 
   private async run(input: CommandInput): Promise<void> {

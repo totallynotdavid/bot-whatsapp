@@ -1,3 +1,5 @@
+import { tool } from "@bot-whatsapp/core";
+import { z } from "zod";
 import { BaseCommand } from "./base-command";
 import type {
   CommandMetadata,
@@ -18,6 +20,15 @@ export class SayCommand extends BaseCommand {
     description: "Convierte texto en una nota de voz",
     usage: "say [-voz] <texto> (o responde a un mensaje)",
   };
+
+  readonly tool = tool({
+    effect: "send",
+    description:
+      "Read a text aloud and send it as a voice note. Leave text out to read the message being replied to.",
+    input: z.object({ text: z.string().optional() }),
+    // A leading dash would be read as a voice name.
+    args: ({ text }) => (text ? [text.replace(/^-+/, "")] : []),
+  });
 
   constructor(
     private readonly deps: Pick<CommandDeps, "speech">,

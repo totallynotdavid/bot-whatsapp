@@ -1,5 +1,6 @@
 import type { Message, Outgoing, UserRef } from "@bot-whatsapp/transport";
 import type { SendRequest } from "./outbox";
+import type { Tool } from "./tool";
 
 export interface Actor {
   readonly user: UserRef;
@@ -30,6 +31,7 @@ export interface Result {
 export interface Command {
   readonly name: string;
   readonly aliases?: readonly string[];
+  readonly tool?: Tool;
   run(input: CommandInput): Promise<Result>;
 }
 
