@@ -50,13 +50,11 @@ const toJid = (phoneNumber: string): string => `${phoneNumber}@s.whatsapp.net`;
 // Fakes the baileys WASocket at the boundary the adapter calls: no network,
 // no real WhatsApp connection.
 export class FakeBaileysSocket extends EventEmitter implements BaileysSocket {
+  user?: { id?: string } = { id: "51900000001:1@s.whatsapp.net" };
   readonly events: string[] = [];
   readonly ev: BaileysSocket["ev"];
   lastStickerPayload?: Buffer;
   private readonly groups = new Map<string, FakeGroupParticipant[]>();
-  private readonly profilePics = new Map<string, string>();
-  private readonly failingProfilePics = new Set<string>();
-  private readonly stanzaErrorProfilePics = new Map<string, number>();
   private readonly failingReactions = new Set<string>();
   private messageCounter = 0;
 
@@ -74,20 +72,6 @@ export class FakeBaileysSocket extends EventEmitter implements BaileysSocket {
 
   setGroup(chatId: string, participants: FakeGroupParticipant[]): void {
     this.groups.set(chatId, participants);
-  }
-
-  setProfilePic(userId: string, url: string): void {
-    this.profilePics.set(userId, url);
-  }
-
-  failProfilePic(userId: string): void {
-    this.failingProfilePics.add(userId);
-  }
-
-  // A real WhatsApp stanza error (401 not-authorized, 404 not-found), as
-  // opposed to failProfilePic's generic non-Boom failure.
-  failProfilePicWithStanzaCode(userId: string, code: number): void {
-    this.stanzaErrorProfilePics.set(userId, code);
   }
 
   failReaction(messageId: string): void {
@@ -186,18 +170,6 @@ export class FakeBaileysSocket extends EventEmitter implements BaileysSocket {
     return [];
   }
 
-  async profilePictureUrl(jid: string): Promise<string | undefined> {
-    const userId = jid.replace("@s.whatsapp.net", "");
-    if (this.failingProfilePics.has(userId)) {
-      throw new Error("profile picture lookup failed");
-    }
-    const stanzaCode = this.stanzaErrorProfilePics.get(userId);
-    if (stanzaCode !== undefined) {
-      throw new Boom("stanza error", { data: stanzaCode });
-    }
-    return this.profilePics.get(userId);
-  }
-
   async end(): Promise<void> {
     // No connection to tear down; the fake socket has nothing else to do.
   }
@@ -207,6 +179,7 @@ export class FakeBaileysSocket extends EventEmitter implements BaileysSocket {
 // connection lifecycle events, plus the narrow BaileysSocket methods it
 // forwards through ReconnectingBaileysSocket.swap.
 export class FakeRawSocket extends EventEmitter implements RawBaileysSocket {
+  user?: { id?: string } = { id: "51900000001@s.whatsapp.net" };
   readonly ev = {
     on: (event: string, listener: (...args: unknown[]) => void) => {
       this.on(event, listener);
@@ -243,10 +216,6 @@ export class FakeRawSocket extends EventEmitter implements RawBaileysSocket {
 
   async groupParticipantsUpdate(): Promise<unknown> {
     return [];
-  }
-
-  async profilePictureUrl(): Promise<string | undefined> {
-    return undefined;
   }
 
   async end(): Promise<void> {}

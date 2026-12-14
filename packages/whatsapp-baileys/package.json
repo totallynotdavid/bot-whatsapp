@@ -12,11 +12,9 @@
     "@bot-whatsapp/whatsapp": "workspace:*",
     "@hapi/boom": "^9.1.4",
     "@whiskeysockets/baileys": "7.1.0",
-    "fluent-ffmpeg": "^2.1.3",
     "mime-types": "^3.0.2"
   },
   "devDependencies": {
-    "@types/fluent-ffmpeg": "^2.1.28",
     "@types/mime-types": "^3.0.1"
   }
 }

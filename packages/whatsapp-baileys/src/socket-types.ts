@@ -15,6 +15,7 @@ export interface MessagesUpsertEvent {
 // structurally compatible) that this adapter calls. Kept narrow so fakes in
 // tests only need to implement what the adapter actually uses.
 export interface BaileysSocket {
+  readonly user?: { readonly id?: string };
   readonly ev: {
     on(
       event: "messages.upsert",
@@ -36,11 +37,6 @@ export interface BaileysSocket {
     participants: string[],
     action: ParticipantAction
   ): Promise<unknown>;
-  profilePictureUrl(
-    jid: string,
-    type?: "preview" | "image",
-    timeoutMs?: number
-  ): Promise<string | undefined>;
   end(error: Error | undefined): Promise<void>;
 }
 

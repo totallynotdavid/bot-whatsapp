@@ -19,6 +19,10 @@ export class ReconnectingBaileysSocket implements BaileysSocket {
   private current?: BaileysSocket;
   private readonly messageListeners = new Set<MessageListener>();
 
+  get user(): BaileysSocket["user"] {
+    return this.current?.user;
+  }
+
   readonly ev: BaileysSocket["ev"] = {
     on: (event, listener) => {
       this.messageListeners.add(listener);
@@ -62,14 +66,6 @@ export class ReconnectingBaileysSocket implements BaileysSocket {
     action: ParticipantAction
   ): Promise<unknown> {
     return this.require().groupParticipantsUpdate(jid, participants, action);
-  }
-
-  profilePictureUrl(
-    jid: string,
-    type?: "preview" | "image",
-    timeoutMs?: number
-  ): Promise<string | undefined> {
-    return this.require().profilePictureUrl(jid, type, timeoutMs);
   }
 
   end(error: Error | undefined): Promise<void> {
