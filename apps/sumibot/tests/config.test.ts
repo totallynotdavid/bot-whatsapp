@@ -3,17 +3,17 @@ import { loadConfig } from "../src/config";
 
 const REQUIRED = {
   OWNER_PHONE: "51999999999",
-  SUPABASE_URL: "https://abc.supabase.co",
-  SUPABASE_KEY: "k".repeat(32),
 };
 
 describe("loadConfig", () => {
-  test("defaults to Baileys, the ! prefix and a loopback notify server", () => {
+  test("defaults to SQLite, local photos dir, ! prefix and loopback notify server", () => {
     const config = loadConfig(REQUIRED);
 
     expect(config).toMatchObject({
-      WHATSAPP_TRANSPORT: "baileys",
       COMMAND_PREFIX: "!",
+      DB_PATH: "./data/sumibot.sqlite",
+      PHOTOS_DIR: "./data/sumibot-photos",
+      BAILEYS_AUTH_DIR: ".baileys_auth",
       HTTP_HOST: "127.0.0.1",
       HTTP_PORT: 6000,
       LOG_LEVEL: "info",
@@ -24,47 +24,35 @@ describe("loadConfig", () => {
   test("reads every optional value it is given", () => {
     const config = loadConfig({
       ...REQUIRED,
-      WHATSAPP_TRANSPORT: "wwebjs",
       COMMAND_PREFIX: "#",
+      DB_PATH: "/tmp/sumi.sqlite",
+      PHOTOS_DIR: "/tmp/sumi-photos",
       HTTP_HOST: "0.0.0.0",
       HTTP_PORT: "7000",
-      CHROME_PATH: "/usr/bin/chromium",
+      NOTIFY_TOKEN: "secret-token",
       LOG_LEVEL: "debug",
     });
 
     expect(config).toMatchObject({
-      WHATSAPP_TRANSPORT: "wwebjs",
       COMMAND_PREFIX: "#",
+      DB_PATH: "/tmp/sumi.sqlite",
+      PHOTOS_DIR: "/tmp/sumi-photos",
       HTTP_HOST: "0.0.0.0",
       HTTP_PORT: 7000,
-      CHROME_PATH: "/usr/bin/chromium",
+      NOTIFY_TOKEN: "secret-token",
       LOG_LEVEL: "debug",
     });
   });
 
-  test.each(["OWNER_PHONE", "SUPABASE_URL", "SUPABASE_KEY"])(
-    "requires %s",
-    (name) => {
-      const { [name as keyof typeof REQUIRED]: _omitted, ...rest } = REQUIRED;
-
-      expect(() => loadConfig(rest)).toThrow(name);
-    }
-  );
+  test("requires OWNER_PHONE", () => {
+    expect(() => loadConfig({})).toThrow("OWNER_PHONE");
+  });
 
   test.each([
     ["OWNER_PHONE", "+51 999 999 999"],
-    ["SUPABASE_URL", "not a url"],
-    ["SUPABASE_KEY", "short"],
-    ["WHATSAPP_TRANSPORT", "telegram"],
     ["HTTP_PORT", "70000"],
     ["COMMAND_PREFIX", ""],
   ])("rejects an invalid %s", (name, value) => {
     expect(() => loadConfig({ ...REQUIRED, [name]: value })).toThrow(name);
-  });
-
-  test("lists every problem at once", () => {
-    expect(() => loadConfig({})).toThrow(
-      /OWNER_PHONE[\s\S]*SUPABASE_URL[\s\S]*SUPABASE_KEY/
-    );
   });
 });

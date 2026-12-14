@@ -18,12 +18,14 @@ export interface StartTargets {
 export interface ShutdownTargets {
   readonly transport: Pick<WhatsAppTransport, "stopReceiving" | "disconnect">;
   readonly notifyServer: Pick<NotifyServer, "stop">;
+  readonly db: { close(): void };
 }
 
 export async function start(
   targets: StartTargets,
   log: Logger,
-  shutdown: Shutdown
+  shutdown: Shutdown,
+  options: { startNotifyServer?: boolean; notifyStart?: boolean } = {}
 ): Promise<void> {
   targets.transport.onClose((error) => {
     log("error", "WhatsApp session ended; exiting", { error: error.message });
@@ -37,17 +39,22 @@ export async function start(
     (body) => targets.handler.isCommand(body)
   );
   await targets.transport.connect();
-  targets.notifyServer.start();
+
+  if (options.startNotifyServer ?? true) {
+    targets.notifyServer.start();
+  }
   log("info", "Bot is ready");
 
-  // The owner learns of a restart, but a failed notice must not stop the bot.
-  await targets.sender
-    .sendText(targets.sender.toChatId(targets.ownerPhone), MESSAGES.started)
-    .catch((error: unknown) => {
-      log("warn", "Could not notify the owner of the start", {
-        error: error instanceof Error ? error.message : String(error),
+  if (options.notifyStart ?? true) {
+    // The owner learns of a restart, but a failed notice must not stop the bot.
+    await targets.sender
+      .sendText(targets.sender.toChatId(targets.ownerPhone), MESSAGES.started)
+      .catch((error: unknown) => {
+        log("warn", "Could not notify the owner of the start", {
+          error: error instanceof Error ? error.message : String(error),
+        });
       });
-    });
+  }
 }
 
 export async function stop(
@@ -56,9 +63,10 @@ export async function stop(
 ): Promise<void> {
   log("info", "Shutting down");
 
-  const steps: readonly [string, () => Promise<void>][] = [
+  const steps: readonly [string, () => Promise<void> | void][] = [
     ["whatsapp receiver", () => targets.transport.stopReceiving()],
     ["notify server", () => targets.notifyServer.stop()],
+    ["database", () => targets.db.close()],
     ["whatsapp transport", () => targets.transport.disconnect()],
   ];
 

@@ -8,14 +8,13 @@
   "type": "module",
   "scripts": {
     "start": "bun src/main.ts",
-    "clean:session": "rm -rf .wwebjs_auth .wwebjs_cache .baileys_auth",
+    "repl": "bun src/main.ts --repl",
+    "clean:session": "rm -rf .baileys_auth",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@bot-whatsapp/whatsapp": "workspace:*",
     "@bot-whatsapp/whatsapp-baileys": "workspace:*",
-    "@bot-whatsapp/whatsapp-wwebjs": "workspace:*",
-    "@supabase/supabase-js": "2.120.0",
     "zod": "^4.6.7"
   }
 }

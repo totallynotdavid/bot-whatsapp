@@ -21,13 +21,13 @@ export interface RunningBot {
 export async function run(options: RunOptions = {}): Promise<RunningBot> {
   const config = loadConfig(options.env);
   const log = createLogger(config.LOG_LEVEL);
-  log("info", "Starting bot", {
-    env: config.NODE_ENV,
-    transport: config.WHATSAPP_TRANSPORT,
-  });
+  log("info", "Starting bot", { env: config.NODE_ENV });
 
   const container = await buildContainer(config, log, options);
   const shutdown = createShutdown(container, log);
-  await start(container, log, shutdown);
+  await start(container, log, shutdown, {
+    startNotifyServer: !options.repl,
+    notifyStart: !options.repl,
+  });
   return { container, log, shutdown };
 }

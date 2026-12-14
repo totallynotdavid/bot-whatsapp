@@ -1,117 +1,87 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import {
   buildContainer,
-  type TransportFactories,
+  type BaileysFactory,
+  type TransportOptions,
 } from "../src/bootstrap/container";
 import { loadConfig } from "../src/config";
 import { FakeTransport, OWNER_PHONE, recordingLogger } from "./fixtures";
 
 const ENV = {
   OWNER_PHONE,
-  SUPABASE_URL: "https://abc.supabase.co",
-  SUPABASE_KEY: "k".repeat(32),
+  DB_PATH: ":memory:",
+  PHOTOS_DIR: "/tmp/sumibot-container-photos",
 };
 
-interface Call {
-  readonly adapter: "baileys" | "wwebjs";
-  readonly options: {
-    logger: unknown;
-    onQr: (qr: string) => void;
-    chromePath?: string;
-  };
-}
-
-// Factories that build a fake transport and record how they were asked to,
-// so no adapter package loads and nothing can reach WhatsApp.
-function fakeFactories() {
-  const calls: Call[] = [];
+function fakeFactory() {
+  const calls: TransportOptions[] = [];
   const transport = new FakeTransport();
-  const factories: TransportFactories = {
-    async baileys(options) {
-      calls.push({ adapter: "baileys", options });
-      return transport;
-    },
-    async wwebjs(options) {
-      calls.push({ adapter: "wwebjs", options });
-      return transport;
-    },
+  const baileysFactory: BaileysFactory = async (options) => {
+    calls.push(options);
+    return transport;
   };
-  return { factories, calls, transport };
+  return { baileysFactory, calls, transport };
 }
 
 function setup(env: Record<string, string> = {}) {
   const { log, entries } = recordingLogger();
   const rendered: string[] = [];
-  const fakes = fakeFactories();
+  const fakes = fakeFactory();
   const build = () =>
     buildContainer(loadConfig({ ...ENV, ...env }), log, {
-      factories: fakes.factories,
+      baileysFactory: fakes.baileysFactory,
       renderQr: (qr) => rendered.push(qr),
     });
   return { build, log, entries, rendered, ...fakes };
 }
 
 describe("buildContainer", () => {
-  test("builds the Baileys transport by default", async () => {
+  const dbs: Array<{ close(): void }> = [];
+
+  afterEach(() => {
+    for (const db of dbs.splice(0)) db.close();
+  });
+
+  test("builds the Baileys transport and wires SQLite", async () => {
     const { build, calls, transport, log } = setup();
 
     const container = await build();
+    dbs.push(container.db);
 
-    expect(calls.map((call) => call.adapter)).toEqual(["baileys"]);
-    expect(calls[0]?.options.logger).toBe(log);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.logger).toBe(log);
+    expect(calls[0]?.db).toBe(container.db);
     expect(container.transport).toBe(transport);
     expect(container.ownerPhone).toBe(OWNER_PHONE);
   });
 
-  test("builds the whatsapp-web.js transport, with the Chrome path, when configured", async () => {
-    const { build, calls } = setup({
-      WHATSAPP_TRANSPORT: "wwebjs",
-      CHROME_PATH: "/usr/bin/chromium",
-    });
+  test("hands the Baileys transport a QR handler that renders the code without logging it", async () => {
+    const { build, calls, rendered, entries } = setup();
+    const container = await build();
+    dbs.push(container.db);
 
-    await build();
+    calls[0]!.onQr("2@pairing-payload");
 
-    expect(calls.map((call) => call.adapter)).toEqual(["wwebjs"]);
-    expect(calls[0]?.options.chromePath).toBe("/usr/bin/chromium");
-  });
-
-  test.each(["baileys", "wwebjs"])(
-    "hands the %s transport a QR handler that renders the code",
-    async (transportName) => {
-      const { build, calls, rendered } = setup({
-        WHATSAPP_TRANSPORT: transportName,
-      });
-      await build();
-
-      calls[0]!.options.onQr("2@pairing-payload");
-
-      expect(rendered).toEqual(["2@pairing-payload"]);
-    }
-  );
-
-  test("never logs the QR payload", async () => {
-    const { build, calls, entries } = setup();
-    await build();
-
-    calls[0]!.options.onQr("2@pairing-payload");
-
+    expect(rendered).toEqual(["2@pairing-payload"]);
     expect(JSON.stringify(entries)).not.toContain("pairing-payload");
   });
 
   test("does not connect the transport", async () => {
     const { build, transport } = setup();
 
-    await build();
+    const container = await build();
+    dbs.push(container.db);
 
     expect(transport.events).toEqual([]);
   });
 
   test("sends replies once, even when the transport drops one", async () => {
     const { build, transport } = setup();
-    const { sender } = await build();
+    const container = await build();
+    dbs.push(container.db);
     transport.failNextSends(1);
 
-    await expect(sender.sendText("chat", "hola")).rejects.toThrow(
+    await expect(container.sender.sendText("chat", "hola")).rejects.toThrow(
       "connection closed"
     );
 
@@ -120,20 +90,22 @@ describe("buildContainer", () => {
 
   test("retries a media download the transport drops", async () => {
     const { build, transport } = setup();
-    const { sender } = await build();
+    const container = await build();
+    dbs.push(container.db);
     transport.attachMedia("msg-1", "jpeg-bytes");
     transport.failNextDownloads(1);
 
-    const media = await sender.downloadMedia("msg-1");
+    const media = await container.sender.downloadMedia("msg-1");
 
     expect(media?.buffer.toString()).toBe("jpeg-bytes");
   });
 
   test("builds a handler for the configured prefix", async () => {
     const { build } = setup({ COMMAND_PREFIX: "#" });
-    const { handler } = await build();
+    const container = await build();
+    dbs.push(container.db);
 
-    expect(handler.isCommand("#estado")).toBe(true);
-    expect(handler.isCommand("!estado")).toBe(false);
+    expect(container.handler.isCommand("#estado")).toBe(true);
+    expect(container.handler.isCommand("!estado")).toBe(false);
   });
 });

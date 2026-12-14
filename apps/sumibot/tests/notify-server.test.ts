@@ -129,6 +129,40 @@ describe("POST /send-message", () => {
     ]);
   });
 
+  test("enforces Bearer token authentication when notifyToken is configured", async () => {
+    const transport = new FakeTransport();
+    const { log } = recordingLogger();
+    const handle = createNotifyHandler(transport, OWNER_PHONE, log, "s3cr3t");
+
+    const unauth = await handle(post({ text: "hola" }));
+    expect(unauth.status).toBe(401);
+
+    const wrong = await handle(
+      new Request("http://bot.local/send-message", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer wrong",
+        },
+        body: JSON.stringify({ text: "hola" }),
+      })
+    );
+    expect(wrong.status).toBe(401);
+
+    const ok = await handle(
+      new Request("http://bot.local/send-message", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer s3cr3t",
+        },
+        body: JSON.stringify({ text: "hola" }),
+      })
+    );
+    expect(ok.status).toBe(200);
+    expect(transport.texts).toHaveLength(1);
+  });
+
   test("answers 405 for other methods and 404 for other paths", async () => {
     const { transport, handle } = setup();
 

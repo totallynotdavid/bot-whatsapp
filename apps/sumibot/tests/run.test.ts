@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, test } from "vitest";
-import type { TransportFactories } from "../src/bootstrap/container";
+import type { BaileysFactory } from "../src/bootstrap/container";
 import { run, type RunningBot } from "../src/bootstrap/run";
 import { FakeTransport, OWNER_PHONE } from "./fixtures";
 
-// A port nothing listens on: bind an ephemeral one, then release it.
 function freePort(): number {
   const server = Bun.serve({ port: 0, fetch: () => new Response() });
   const port = server.port!;
@@ -11,33 +10,27 @@ function freePort(): number {
   return port;
 }
 
-function setup(env: Record<string, string>) {
+function setup(env: Record<string, string> = {}) {
   const transport = new FakeTransport();
-  const built: string[] = [];
-  const factories: TransportFactories = {
-    async baileys() {
-      built.push("baileys");
-      return transport;
-    },
-    async wwebjs() {
-      built.push("wwebjs");
-      return transport;
-    },
+  let built = 0;
+  const baileysFactory: BaileysFactory = async () => {
+    built++;
+    return transport;
   };
   const start = () =>
     run({
       env: {
         OWNER_PHONE,
-        SUPABASE_URL: "https://abc.supabase.co",
-        SUPABASE_KEY: "k".repeat(32),
+        DB_PATH: ":memory:",
+        PHOTOS_DIR: "/tmp/sumibot-run-photos",
         LOG_LEVEL: "error",
         HTTP_PORT: String(freePort()),
         ...env,
       },
-      factories,
+      baileysFactory,
       renderQr: () => {},
     });
-  return { start, transport, built };
+  return { start, transport, builtCount: () => built };
 }
 
 describe("run", () => {
@@ -45,17 +38,16 @@ describe("run", () => {
 
   afterEach(async () => {
     await running?.container.notifyServer.stop();
+    running?.container.db.close();
     running = undefined;
   });
 
-  test("listens, connects the configured transport and tells the owner", async () => {
-    const { start, transport, built } = setup({
-      WHATSAPP_TRANSPORT: "wwebjs",
-    });
+  test("listens, connects the transport and tells the owner", async () => {
+    const { start, transport, builtCount } = setup();
 
     running = await start();
 
-    expect(built).toEqual(["wwebjs"]);
+    expect(builtCount()).toBe(1);
     expect(transport.events).toEqual(["onClose", "onMessage", "connect"]);
     expect(transport.texts).toEqual([
       { chatId: `${OWNER_PHONE}@s.whatsapp.net`, text: "[INICIO]" },
@@ -63,11 +55,11 @@ describe("run", () => {
   });
 
   test("stops before building anything when the configuration is invalid", async () => {
-    const { start, transport, built } = setup({ OWNER_PHONE: "abc" });
+    const { start, transport, builtCount } = setup({ OWNER_PHONE: "abc" });
 
     await expect(start()).rejects.toThrow("OWNER_PHONE");
 
-    expect(built).toEqual([]);
+    expect(builtCount()).toBe(0);
     expect(transport.events).toEqual([]);
   });
 });
