@@ -17,27 +17,38 @@ export class HelpCommand extends BaseCommand {
     usage: "help [comando]",
   };
 
-  constructor(private readonly deps: Pick<CommandDeps, "executor">) {
+  constructor(
+    private readonly deps: Pick<CommandDeps, "executor" | "features">
+  ) {
     super();
   }
 
   async execute(context: CommandContext): Promise<CommandResult> {
     const targetCommandName = context.args[0];
+    const chatId = context.message.chatId;
 
     if (targetCommandName) {
-      return this.showCommandDetails(targetCommandName, context.user.rank);
+      return this.showCommandDetails(
+        targetCommandName,
+        context.user.rank,
+        chatId
+      );
     }
 
-    return this.showAllCommands(context.user.rank);
+    return this.showAllCommands(context.user.rank, chatId);
   }
 
   private showCommandDetails(
     commandName: string,
-    userRank: Rank
+    userRank: Rank,
+    chatId: string
   ): CommandResult {
     const handler = this.deps.executor.getHandler(commandName);
 
-    if (!handler) {
+    if (
+      !handler ||
+      !this.deps.features.isCommandEnabled(chatId, handler.metadata.name)
+    ) {
       return { type: "error", userMessage: MESSAGES.errors.commandNotFound };
     }
 
@@ -54,12 +65,14 @@ export class HelpCommand extends BaseCommand {
     return { type: "text", content };
   }
 
-  private showAllCommands(userRank: Rank): CommandResult {
+  private showAllCommands(userRank: Rank, chatId: string): CommandResult {
     const allHandlers = this.deps.executor.getAllHandlers();
 
     const visibleCommands = allHandlers
-      .filter((handler) =>
-        canExecuteCommand(userRank, handler.metadata.minRank)
+      .filter(
+        (handler) =>
+          canExecuteCommand(userRank, handler.metadata.minRank) &&
+          this.deps.features.isCommandEnabled(chatId, handler.metadata.name)
       )
       .map((handler) => `/${handler.metadata.name}`)
       .sort();

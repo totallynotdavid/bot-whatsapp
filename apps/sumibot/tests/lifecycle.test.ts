@@ -22,6 +22,11 @@ function makeTargets() {
         order.push("server stop");
       },
     },
+    db: {
+      close: () => {
+        order.push("db close");
+      },
+    },
     ownerPhone: OWNER_PHONE,
   };
   return { transport, targets, ...recordingLogger() };
@@ -67,7 +72,7 @@ describe("start", () => {
 });
 
 describe("stop", () => {
-  test("stops intake first and closes the connection last", async () => {
+  test("stops intake first, then server, then database, and closes connection last", async () => {
     const { transport, targets, log } = makeTargets();
 
     await stop(targets, log);
@@ -75,6 +80,7 @@ describe("stop", () => {
     expect(transport.events).toEqual([
       "stopReceiving",
       "server stop",
+      "db close",
       "disconnect",
     ]);
   });
@@ -87,7 +93,11 @@ describe("stop", () => {
 
     await stop(targets, log);
 
-    expect(transport.events).toEqual(["stopReceiving", "disconnect"]);
+    expect(transport.events).toEqual([
+      "stopReceiving",
+      "db close",
+      "disconnect",
+    ]);
     expect(entries).toContainEqual({
       level: "error",
       message: "Shutdown step failed",
@@ -96,8 +106,6 @@ describe("stop", () => {
   });
 });
 
-// Each case runs the bot in a child process, since process.exit cannot be
-// observed from inside the test runner.
 function runUntilExit(...triggers: string[]) {
   const result = spawnSync(
     process.execPath,

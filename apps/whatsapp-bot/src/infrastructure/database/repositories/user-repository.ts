@@ -1,8 +1,7 @@
+import type { DatabaseSync } from "@bot-whatsapp/whatsapp/sqlite";
 import type { UserStore } from "../../../application/ports/user-store";
 import type { User } from "../../../domain/user";
 import { Rank } from "../../../domain/user";
-import type { PostgresClient } from "../postgres";
-import { log } from "../../../lib/logging/logger";
 
 interface UserRow {
   phone_number: string;
@@ -10,67 +9,56 @@ interface UserRow {
   customer_name: string;
 }
 
-const TABLE_NAME = "paid_users";
-const CONFLICT_COLUMN = "phone_number";
-
 export class UserRepository implements UserStore {
-  constructor(private readonly postgres: PostgresClient) {}
+  constructor(private readonly db: DatabaseSync) {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS paid_users (
+        phone_number TEXT PRIMARY KEY,
+        premium_expiry TEXT NOT NULL,
+        customer_name TEXT NOT NULL
+      );
+    `);
+  }
 
   async findByPhoneNumber(phoneNumber: string): Promise<User | null> {
-    try {
-      const row = await this.postgres.queryOne<UserRow>(
-        TABLE_NAME,
-        "phone_number, premium_expiry, customer_name",
-        { column: "phone_number", value: phoneNumber }
-      );
+    const row = this.db
+      .prepare(
+        "SELECT phone_number, premium_expiry, customer_name FROM paid_users WHERE phone_number = ?"
+      )
+      .get(phoneNumber) as UserRow | undefined;
 
-      if (!row || !row.premium_expiry) {
-        return null;
-      }
-
-      const expiresAt = new Date(row.premium_expiry);
-      const isActive = expiresAt > new Date();
-
-      return {
-        phoneNumber,
-        name: row.customer_name || "Usuario",
-        rank: isActive ? Rank.PREMIUM : Rank.REGULAR,
-        premiumExpiresAt: isActive ? expiresAt : undefined,
-      };
-    } catch (error) {
-      log("warn", "Failed to load user from Postgres", {
-        phoneNumber,
-        error: error instanceof Error ? error.message : String(error),
-      });
+    if (!row || !row.premium_expiry) {
       return null;
     }
+
+    const expiresAt = new Date(row.premium_expiry);
+    const isActive = expiresAt > new Date();
+
+    return {
+      phoneNumber: row.phone_number,
+      name: row.customer_name || "Usuario",
+      rank: isActive ? Rank.PREMIUM : Rank.REGULAR,
+      premiumExpiresAt: isActive ? expiresAt : undefined,
+    };
   }
 
   async findAllActivePremiumUsers(): Promise<User[]> {
-    try {
-      const rows = await this.postgres.queryMany<UserRow>(
-        TABLE_NAME,
-        "phone_number, premium_expiry, customer_name"
-      );
+    const rows = this.db
+      .prepare(
+        "SELECT phone_number, premium_expiry, customer_name FROM paid_users"
+      )
+      .all() as unknown as UserRow[];
 
-      const now = new Date();
+    const now = new Date();
 
-      return rows
-        .filter(
-          (row) => row.premium_expiry && new Date(row.premium_expiry) > now
-        )
-        .map((row) => ({
-          phoneNumber: row.phone_number,
-          name: row.customer_name || "Usuario",
-          rank: Rank.PREMIUM,
-          premiumExpiresAt: new Date(row.premium_expiry),
-        }));
-    } catch (error) {
-      log("warn", "Failed to load active premium users from Postgres", {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      return [];
-    }
+    return rows
+      .filter((row) => row.premium_expiry && new Date(row.premium_expiry) > now)
+      .map((row) => ({
+        phoneNumber: row.phone_number,
+        name: row.customer_name || "Usuario",
+        rank: Rank.PREMIUM,
+        premiumExpiresAt: new Date(row.premium_expiry),
+      }));
   }
 
   async upsertPremiumUser(user: User): Promise<void> {
@@ -78,22 +66,14 @@ export class UserRepository implements UserStore {
       throw new Error("User must be premium with expiry date");
     }
 
-    try {
-      await this.postgres.upsert(
-        TABLE_NAME,
-        {
-          phone_number: user.phoneNumber,
-          premium_expiry: user.premiumExpiresAt.toISOString(),
-          customer_name: user.name,
-        },
-        CONFLICT_COLUMN
-      );
-    } catch (error) {
-      log("error", "Failed to upsert premium user to Postgres", {
-        phoneNumber: user.phoneNumber,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      throw error;
-    }
+    this.db
+      .prepare(
+        `INSERT INTO paid_users (phone_number, premium_expiry, customer_name)
+         VALUES (?, ?, ?)
+         ON CONFLICT(phone_number) DO UPDATE SET
+           premium_expiry = excluded.premium_expiry,
+           customer_name = excluded.customer_name`
+      )
+      .run(user.phoneNumber, user.premiumExpiresAt.toISOString(), user.name);
   }
 }

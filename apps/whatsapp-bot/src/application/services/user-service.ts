@@ -6,11 +6,8 @@ import {
   calculatePremiumExpiryDate,
 } from "../../domain/user";
 import type { UserStore } from "../ports/user-store";
-import { USER_CACHE_VALID_MS } from "../../config/constants";
 
 export class UserService {
-  private userCache = new Map<string, { user: User; cachedAt: number }>();
-
   constructor(
     private readonly users: UserStore,
     private readonly ownerPhone: string
@@ -21,20 +18,8 @@ export class UserService {
       return createOwnerUser(this.ownerPhone);
     }
 
-    const cached = this.userCache.get(phoneNumber);
-    if (cached && Date.now() - cached.cachedAt < USER_CACHE_VALID_MS) {
-      return cached.user;
-    }
-
     const userFromDb = await this.users.findByPhoneNumber(phoneNumber);
-    const user = userFromDb || createRegularUser(phoneNumber);
-
-    this.userCache.set(phoneNumber, {
-      user,
-      cachedAt: Date.now(),
-    });
-
-    return user;
+    return userFromDb || createRegularUser(phoneNumber);
   }
 
   async grantPremium(
@@ -52,16 +37,6 @@ export class UserService {
     };
 
     await this.users.upsertPremiumUser(premiumUser);
-    this.invalidateUser(phoneNumber);
-
     return premiumUser;
-  }
-
-  invalidateUser(phoneNumber: string): void {
-    this.userCache.delete(phoneNumber);
-  }
-
-  clearCache(): void {
-    this.userCache.clear();
   }
 }

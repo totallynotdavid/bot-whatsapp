@@ -117,7 +117,7 @@ export class BaileysTransport implements WhatsAppTransport {
     return this.sender.downloadMedia(messageId, signal);
   }
 
-  getProfilePicUrl(userId: string): Promise<string | null> {
-    return this.sender.getProfilePicUrl(userId);
+  getSelfId(): string | null {
+    return this.sender.getSelfId();
   }
 }

@@ -146,6 +146,10 @@ export class FakeTransport implements WhatsAppTransport {
     return false;
   }
 
+  getSelfId(): string | null {
+    return OWNER_PHONE;
+  }
+
   async getMediaInfo(messageId: string): Promise<MediaInfo | null> {
     return this.downloads.get(messageId) ?? null;
   }
@@ -157,10 +161,6 @@ export class FakeTransport implements WhatsAppTransport {
       throw new Error("connection closed");
     }
     return this.downloads.get(messageId) ?? null;
-  }
-
-  async getProfilePicUrl(): Promise<string | null> {
-    return null;
   }
 
   async connect(): Promise<void> {

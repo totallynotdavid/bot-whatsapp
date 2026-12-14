@@ -14,28 +14,45 @@ const MEDIA_TYPE_BY_CONTENT_KEY: Partial<Record<string, MediaType>> = {
   documentMessage: "document",
 };
 
+export function unwrapContent(
+  content: IMessage | null | undefined
+): IMessage | undefined {
+  let current = content ?? undefined;
+  for (let i = 0; i < 4 && current; i++) {
+    const next =
+      current.ephemeralMessage?.message ??
+      current.viewOnceMessage?.message ??
+      current.viewOnceMessageV2?.message ??
+      current.documentWithCaptionMessage?.message;
+    if (!next) break;
+    current = next;
+  }
+  return current;
+}
+
 export function extractBody(content: IMessage | null | undefined): string {
-  if (!content) return "";
-  if (content.conversation) return content.conversation;
-  if (content.extendedTextMessage?.text)
-    return content.extendedTextMessage.text;
-  if (content.imageMessage) return content.imageMessage.caption ?? "";
-  if (content.videoMessage) return content.videoMessage.caption ?? "";
-  if (content.documentMessage) return content.documentMessage.caption ?? "";
+  const inner = unwrapContent(content);
+  if (!inner) return "";
+  if (inner.conversation) return inner.conversation;
+  if (inner.extendedTextMessage?.text) return inner.extendedTextMessage.text;
+  if (inner.imageMessage) return inner.imageMessage.caption ?? "";
+  if (inner.videoMessage) return inner.videoMessage.caption ?? "";
+  if (inner.documentMessage) return inner.documentMessage.caption ?? "";
   return "";
 }
 
 export function extractContextInfo(
   content: IMessage | null | undefined
 ): proto.IContextInfo | undefined {
-  if (!content) return undefined;
+  const inner = unwrapContent(content);
+  if (!inner) return undefined;
   return (
-    content.extendedTextMessage?.contextInfo ??
-    content.imageMessage?.contextInfo ??
-    content.videoMessage?.contextInfo ??
-    content.audioMessage?.contextInfo ??
-    content.documentMessage?.contextInfo ??
-    content.stickerMessage?.contextInfo ??
+    inner.extendedTextMessage?.contextInfo ??
+    inner.imageMessage?.contextInfo ??
+    inner.videoMessage?.contextInfo ??
+    inner.audioMessage?.contextInfo ??
+    inner.documentMessage?.contextInfo ??
+    inner.stickerMessage?.contextInfo ??
     undefined
   );
 }
@@ -43,7 +60,8 @@ export function extractContextInfo(
 export function extractMediaType(
   content: IMessage | null | undefined
 ): MediaType | undefined {
-  const key = getContentType(content ?? undefined);
+  const inner = unwrapContent(content);
+  const key = getContentType(inner);
   return key ? MEDIA_TYPE_BY_CONTENT_KEY[key] : undefined;
 }
 
@@ -52,16 +70,17 @@ export function extractMediaType(
 export function extractMediaInfo(
   content: IMessage | null | undefined
 ): MediaInfo | null {
-  const key = getContentType(content ?? undefined);
+  const inner = unwrapContent(content);
+  const key = getContentType(inner);
   const media =
     key === "imageMessage"
-      ? content?.imageMessage
+      ? inner?.imageMessage
       : key === "videoMessage"
-        ? content?.videoMessage
+        ? inner?.videoMessage
         : key === "audioMessage"
-          ? content?.audioMessage
+          ? inner?.audioMessage
           : key === "documentMessage"
-            ? content?.documentMessage
+            ? inner?.documentMessage
             : undefined;
   if (!media?.mimetype) return null;
   return { sizeBytes: toNumber(media.fileLength), mimeType: media.mimetype };

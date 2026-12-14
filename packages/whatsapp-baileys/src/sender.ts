@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { Boom } from "@hapi/boom";
 import mime from "mime-types";
 import {
   isJidGroup,
@@ -25,11 +24,6 @@ const ANIMATED_STICKER_KINDS = new Set([
   "video/webm",
   "image/gif",
 ]);
-
-// Baileys reports these stanza error codes in Boom.data: item-not-found (no
-// picture set) and not-authorized (hidden by the user's privacy settings).
-// Any other failure rejects.
-const NO_VISIBLE_PICTURE = new Set([404, 401]);
 
 export class BaileysSender implements MessageSender {
   constructor(
@@ -163,20 +157,9 @@ export class BaileysSender implements MessageSender {
     return { buffer, sizeBytes: buffer.length, mimeType: info.mimeType };
   }
 
-  async getProfilePicUrl(userId: string): Promise<string | null> {
-    try {
-      const url = await this.socket.profilePictureUrl(toJid(userId), "image");
-      return url ?? null;
-    } catch (error) {
-      if (
-        error instanceof Boom &&
-        typeof error.data === "number" &&
-        NO_VISIBLE_PICTURE.has(error.data)
-      ) {
-        return null;
-      }
-      throw error;
-    }
+  getSelfId(): string | null {
+    const id = this.socket.user?.id;
+    return id ? normalizePhoneNumber(id) : null;
   }
 
   private assertGroup(chatId: string): void {

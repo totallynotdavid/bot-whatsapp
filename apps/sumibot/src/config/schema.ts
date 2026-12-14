@@ -8,15 +8,14 @@ export const configSchema = z.object({
     .string()
     .regex(/^\d{10,15}$/, "Must be 10-15 digits without formatting"),
   COMMAND_PREFIX: z.string().min(1).max(3).default("!"),
-  WHATSAPP_TRANSPORT: z.enum(["wwebjs", "baileys"]).default("baileys"),
 
-  SUPABASE_URL: z.url("Invalid Supabase URL"),
-  SUPABASE_KEY: z.string().min(32, "Supabase key too short"),
+  DB_PATH: z.string().min(1).default("./data/sumibot.sqlite"),
+  PHOTOS_DIR: z.string().min(1).default("./data/sumibot-photos"),
+  BAILEYS_AUTH_DIR: z.string().min(1).default(".baileys_auth"),
 
   HTTP_HOST: z.string().min(1).default("127.0.0.1"),
   HTTP_PORT: z.coerce.number().int().positive().max(65535).default(6000),
-
-  CHROME_PATH: z.string().optional(),
+  NOTIFY_TOKEN: z.string().min(1).optional(),
 });
 
 export type Config = z.infer<typeof configSchema>;

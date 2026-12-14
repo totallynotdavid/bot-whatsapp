@@ -6,18 +6,17 @@ import {
 import { log } from "../lib/logging/logger";
 import { parseCommand } from "../domain/message";
 
-interface Closeable {
-  close(): Promise<void>;
-}
-
 export interface ShutdownTargets {
   readonly transport: {
     stopReceiving(): Promise<void>;
     disconnect(): Promise<void>;
   };
-  readonly jobQueues: Closeable & { stopWorkers(): Promise<void> };
-  readonly redis: Closeable;
-  readonly annasClient: Closeable;
+  readonly jobQueue: {
+    stop(): Promise<void>;
+  };
+  readonly db: {
+    close(): void;
+  };
 }
 
 export async function start(
@@ -41,8 +40,6 @@ export async function start(
   );
   await container.transport.connect();
 
-  container.jobQueues.startWorkers();
-
   log("info", "Application started successfully");
 }
 
@@ -51,12 +48,10 @@ export async function stop(targets: ShutdownTargets): Promise<void> {
 
   stopCircuitBreakerCleanup();
 
-  const steps: readonly [string, () => Promise<void>][] = [
+  const steps: readonly [string, () => Promise<void> | void][] = [
     ["whatsapp receiver", () => targets.transport.stopReceiving()],
-    ["job workers", () => targets.jobQueues.stopWorkers()],
-    ["job queues", () => targets.jobQueues.close()],
-    ["redis", () => targets.redis.close()],
-    ["anna's archive browser", () => targets.annasClient.close()],
+    ["job queue", () => targets.jobQueue.stop()],
+    ["database", () => targets.db.close()],
     ["whatsapp transport", () => targets.transport.disconnect()],
   ];
 

@@ -1,9 +1,10 @@
-import { createClient } from "@supabase/supabase-js";
 import type {
   Logger,
   QrHandler,
   WhatsAppTransport,
 } from "@bot-whatsapp/whatsapp";
+import { FakeTransport } from "@bot-whatsapp/whatsapp/fake";
+import { openDatabase, type DatabaseSync } from "@bot-whatsapp/whatsapp/sqlite";
 import { renderQrToTerminal } from "@bot-whatsapp/whatsapp/terminal-qr";
 import { createCommands } from "../application/commands";
 import { MessageHandler } from "../application/handlers/message-handler";
@@ -14,10 +15,12 @@ import {
   createNotifyServer,
   type NotifyServer,
 } from "../infrastructure/http/notify-server";
-import { RemoteImageDownloader } from "../infrastructure/storage/remote-image-downloader";
-import { SupabaseAttendanceStore } from "../infrastructure/supabase/supabase-attendance-store";
-import { SupabaseEventLog } from "../infrastructure/supabase/supabase-event-log";
-import { SupabasePhotoStorage } from "../infrastructure/supabase/supabase-photo-storage";
+import { SqliteAttendanceStore } from "../infrastructure/sqlite/sqlite-attendance-store";
+import { SqliteEventLog } from "../infrastructure/sqlite/sqlite-event-log";
+import {
+  LocalPhotoReader,
+  LocalPhotoStorage,
+} from "../infrastructure/storage/local-photo-storage";
 import {
   retryingImageDownloads,
   retryingMediaDownloads,
@@ -25,85 +28,87 @@ import {
 } from "../lib/resilience/with-retry";
 
 export interface Container {
-  transport: WhatsAppTransport;
-  sender: ReplySender;
-  handler: MessageHandler;
-  notifyServer: NotifyServer;
-  ownerPhone: string;
+  readonly db: DatabaseSync;
+  readonly transport: WhatsAppTransport;
+  readonly sender: ReplySender;
+  readonly handler: MessageHandler;
+  readonly notifyServer: NotifyServer;
+  readonly ownerPhone: string;
 }
 
-interface TransportOptions {
+export interface TransportOptions {
+  readonly authDir: string;
+  readonly db: DatabaseSync;
   readonly logger: Logger;
   readonly onQr: QrHandler;
 }
 
-export interface TransportFactories {
-  wwebjs(
-    options: TransportOptions & { chromePath?: string }
-  ): Promise<WhatsAppTransport>;
-  baileys(options: TransportOptions): Promise<WhatsAppTransport>;
-}
+export type BaileysFactory = (
+  options: TransportOptions
+) => Promise<WhatsAppTransport>;
 
-const adapterFactories: TransportFactories = {
-  async wwebjs(options) {
-    const { createWwebjsTransport } =
-      await import("@bot-whatsapp/whatsapp-wwebjs");
-    return createWwebjsTransport(options);
-  },
-  async baileys(options) {
-    const { createBaileysTransport } =
-      await import("@bot-whatsapp/whatsapp-baileys");
-    return createBaileysTransport(options);
-  },
+const defaultBaileysFactory: BaileysFactory = async (options) => {
+  const { createBaileysTransport } =
+    await import("@bot-whatsapp/whatsapp-baileys");
+  return createBaileysTransport(options);
 };
 
 export interface ContainerOverrides {
-  readonly factories?: TransportFactories;
+  readonly baileysFactory?: BaileysFactory;
   readonly renderQr?: QrHandler;
+  readonly repl?: boolean;
 }
 
 export async function buildContainer(
   config: Config,
   log: Logger,
   {
-    factories = adapterFactories,
+    baileysFactory = defaultBaileysFactory,
     renderQr = renderQrToTerminal,
+    repl = false,
   }: ContainerOverrides = {}
 ): Promise<Container> {
-  const options = { logger: log, onQr: renderQr };
-  const transport =
-    config.WHATSAPP_TRANSPORT === "wwebjs"
-      ? await factories.wwebjs({ ...options, chromePath: config.CHROME_PATH })
-      : await factories.baileys(options);
-  const sender = retryingMediaDownloads(transport);
+  const db = openDatabase(repl ? ":memory:" : config.DB_PATH);
+  const transport = repl
+    ? new FakeTransport()
+    : await baileysFactory({
+        authDir: config.BAILEYS_AUTH_DIR,
+        db,
+        logger: log,
+        onQr: renderQr,
+      });
 
-  const supabase = createClient(config.SUPABASE_URL, config.SUPABASE_KEY, {
-    auth: { persistSession: false },
-  });
+  const sender = retryingMediaDownloads(transport);
   const now = () => new Date();
+
+  const attendanceStore = new SqliteAttendanceStore(db);
+  if (repl) {
+    attendanceStore.registerLibrarian(config.OWNER_PHONE, "Bibliotecario");
+  }
 
   const commands = createCommands({
     sender,
-    attendance: retryingReads(new SupabaseAttendanceStore(supabase)),
-    photos: new SupabasePhotoStorage(supabase),
-    images: retryingImageDownloads(new RemoteImageDownloader()),
+    attendance: retryingReads(attendanceStore),
+    photos: new LocalPhotoStorage(config.PHOTOS_DIR),
+    images: retryingImageDownloads(new LocalPhotoReader(config.PHOTOS_DIR)),
     log,
     now,
   });
 
   return {
+    db,
     transport,
     sender,
     handler: new MessageHandler(
       commands,
       sender,
-      new SupabaseEventLog(supabase),
+      new SqliteEventLog(db),
       config.COMMAND_PREFIX,
       log,
       now
     ),
     notifyServer: createNotifyServer(
-      createNotifyHandler(sender, config.OWNER_PHONE, log),
+      createNotifyHandler(sender, config.OWNER_PHONE, log, config.NOTIFY_TOKEN),
       config.HTTP_HOST,
       config.HTTP_PORT
     ),

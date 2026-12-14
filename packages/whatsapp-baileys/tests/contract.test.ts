@@ -76,8 +76,6 @@ function createDriver(): TransportTestDriver {
       store.record(message);
       mediaContent.set(messageId, media.content);
     },
-    setProfilePic: (userId, url) => socket.setProfilePic(userId, url),
-    failProfilePic: (userId) => socket.failProfilePic(userId),
     failReaction: (messageId) => socket.failReaction(messageId),
   };
 }

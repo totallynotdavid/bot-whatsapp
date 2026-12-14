@@ -1,14 +1,13 @@
 import { describe, expect, test } from "vitest";
 import { SayCommand } from "../src/application/commands/say-command";
 import type { TextToSpeech } from "../src/application/ports/text-to-speech";
-import { VOICES, type Voice } from "../src/domain/voice";
 import { MESSAGES } from "../src/i18n/es";
 import { REGULAR_PHONE, dm, makeBot } from "./fixtures";
 
 const AUDIO_PATH = "/tmp/fake-voice-note.ogg";
 
 class FakeTextToSpeech implements TextToSpeech {
-  readonly calls: { text: string; voice: Voice }[] = [];
+  readonly calls: { text: string; voice?: string }[] = [];
   configured = true;
   failing = false;
 
@@ -16,16 +15,16 @@ class FakeTextToSpeech implements TextToSpeech {
     return this.configured;
   }
 
-  async synthesize(text: string, voice: Voice): Promise<string> {
-    if (this.failing) throw new Error("simulated polly failure");
+  async synthesize(text: string, voice?: string): Promise<string> {
+    if (this.failing) throw new Error("simulated tts failure");
     this.calls.push({ text, voice });
     return AUDIO_PATH;
   }
 }
 
-function setup() {
+function setup(defaultVoice = "alloy") {
   const speech = new FakeTextToSpeech();
-  const bot = makeBot(() => [new SayCommand({ speech })]);
+  const bot = makeBot(() => [new SayCommand({ speech }, defaultVoice)]);
   return { ...bot, speech };
 }
 
@@ -45,72 +44,39 @@ function voiceNote(followUpText: string) {
 }
 
 describe("/say command", () => {
-  test("an explicit voice returns a voice note that names the voice", async () => {
+  test("an explicit voice flag overrides the default voice", async () => {
     const { executor, speech } = setup();
 
     const result = await executor.execute(
-      dm(REGULAR_PHONE, "/say -Sergio hola  mundo")
+      dm(REGULAR_PHONE, "/say -nova hola  mundo")
     );
 
-    expect(speech.calls).toEqual([
-      { text: "hola mundo", voice: { name: "Sergio", engine: "neural" } },
-    ]);
-    expect(result).toEqual(voiceNote("Voz utilizada: Sergio"));
+    expect(speech.calls).toEqual([{ text: "hola mundo", voice: "nova" }]);
+    expect(result).toEqual(voiceNote("Voz utilizada: nova"));
   });
 
-  test("the voice name ignores case and accents", async () => {
-    const { executor, speech } = setup();
-
-    await executor.execute(dm(REGULAR_PHONE, "/say -ANDRÉS hola"));
-
-    expect(speech.calls[0]!.voice).toEqual({
-      name: "Andres",
-      engine: "neural",
-    });
-  });
-
-  test("an unknown voice is announced and replaced by a random one", async () => {
-    const { executor, speech } = setup();
-
-    const result = await executor.execute(
-      dm(REGULAR_PHONE, "/say -Ricardo hola")
-    );
-
-    const voice = speech.calls[0]!.voice;
-    expect(VOICES).toContainEqual(voice);
-    expect(result).toEqual(
-      voiceNote(
-        `Voz inválida. Usando voz aleatoria.\nVoz utilizada: ${voice.name}`
-      )
-    );
-  });
-
-  test("without a voice flag a random voice speaks the whole text", async () => {
-    const { executor, speech } = setup();
+  test("without a voice flag it uses the configured default voice", async () => {
+    const { executor, speech } = setup("coral");
 
     const result = await executor.execute(
       dm(REGULAR_PHONE, "/say buenos días")
     );
 
-    expect(speech.calls[0]!.text).toBe("buenos días");
-    expect(result).toEqual(
-      voiceNote(`Voz utilizada: ${speech.calls[0]!.voice.name}`)
-    );
+    expect(speech.calls).toEqual([{ text: "buenos días", voice: "coral" }]);
+    expect(result).toEqual(voiceNote("Voz utilizada: coral"));
   });
 
   test("with no arguments it speaks the quoted message", async () => {
     const { executor, speech } = setup();
 
     await executor.execute(
-      dm(REGULAR_PHONE, "/say -Lupe", {
+      dm(REGULAR_PHONE, "/say -echo", {
         quotedMessageId: "quoted-1",
         quotedBody: "texto citado",
       })
     );
 
-    expect(speech.calls).toEqual([
-      { text: "texto citado", voice: { name: "Lupe", engine: "neural" } },
-    ]);
+    expect(speech.calls).toEqual([{ text: "texto citado", voice: "echo" }]);
   });
 
   test("arguments win over a quoted message", async () => {
@@ -137,25 +103,17 @@ describe("/say command", () => {
     expect(speech.calls).toEqual([]);
   });
 
-  test("exactly 1000 characters is accepted", async () => {
-    const { executor, speech } = setup();
-
-    await executor.execute(dm(REGULAR_PHONE, `/say ${"a".repeat(1000)}`));
-
-    expect(speech.calls).toHaveLength(1);
-  });
-
   test("without text or a quoted message it shows the usage", async () => {
     const { executor, speech } = setup();
 
     expect(await executor.execute(dm(REGULAR_PHONE, "/say"))).toEqual(USAGE);
-    expect(await executor.execute(dm(REGULAR_PHONE, "/say -Sergio"))).toEqual(
+    expect(await executor.execute(dm(REGULAR_PHONE, "/say -alloy"))).toEqual(
       USAGE
     );
     expect(speech.calls).toEqual([]);
   });
 
-  test("without AWS credentials it replies that the command is unavailable", async () => {
+  test("when TTS is unconfigured it replies that the command is unavailable", async () => {
     const { executor, speech } = setup();
     speech.configured = false;
 

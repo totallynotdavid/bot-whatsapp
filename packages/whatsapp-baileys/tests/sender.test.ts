@@ -1,40 +1,59 @@
+import type { WAMessage } from "@whiskeysockets/baileys";
 import { describe, expect, test } from "vitest";
 import { MessageStore } from "../src/message-store";
 import { BaileysSender } from "../src/sender";
 import { FakeBaileysSocket, silentLogger } from "./fixtures";
 
-function createSender(): { socket: FakeBaileysSocket; sender: BaileysSender } {
+function createSender(): {
+  socket: FakeBaileysSocket;
+  store: MessageStore;
+  sender: BaileysSender;
+} {
   const socket = new FakeBaileysSocket();
+  const store = new MessageStore();
   const sender = new BaileysSender(
     socket,
-    new MessageStore(),
+    store,
     async () => Buffer.from(""),
     silentLogger
   );
-  return { socket, sender };
+  return { socket, store, sender };
 }
 
-describe("BaileysSender.getProfilePicUrl", () => {
-  test("a not-found stanza error (404) means no visible picture", async () => {
+describe("BaileysSender", () => {
+  test("getSelfId normalizes the connected socket user id and returns null when unset", () => {
     const { socket, sender } = createSender();
-    socket.failProfilePicWithStanzaCode("51955555555", 404);
+    expect(sender.getSelfId()).toBe("51900000001");
 
-    await expect(sender.getProfilePicUrl("51955555555")).resolves.toBeNull();
+    socket.user = undefined;
+    expect(sender.getSelfId()).toBeNull();
   });
 
-  test("a not-authorized stanza error (401, hidden by privacy settings) means no visible picture", async () => {
-    const { socket, sender } = createSender();
-    socket.failProfilePicWithStanzaCode("51966666666", 401);
+  test("getMediaInfo reads video/mp4 metadata from a quoted gifPlayback message", async () => {
+    const { store, sender } = createSender();
+    const quotedGif: WAMessage = {
+      key: {
+        remoteJid: "120363000000000000@g.us",
+        id: "quoted-gif-1",
+        fromMe: false,
+      },
+      message: {
+        ephemeralMessage: {
+          message: {
+            videoMessage: {
+              mimetype: "video/mp4",
+              gifPlayback: true,
+              fileLength: 4321,
+            },
+          },
+        },
+      },
+    };
+    store.record(quotedGif);
 
-    await expect(sender.getProfilePicUrl("51966666666")).resolves.toBeNull();
-  });
-
-  test("any other stanza error code rejects, not just item-not-found/not-authorized", async () => {
-    const { socket, sender } = createSender();
-    socket.failProfilePicWithStanzaCode("51977777777", 500);
-
-    await expect(sender.getProfilePicUrl("51977777777")).rejects.toThrow(
-      "stanza error"
-    );
+    await expect(sender.getMediaInfo("quoted-gif-1")).resolves.toEqual({
+      sizeBytes: 4321,
+      mimeType: "video/mp4",
+    });
   });
 });

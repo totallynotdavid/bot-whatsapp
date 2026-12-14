@@ -12,7 +12,9 @@ import {
   type QrHandler,
   type WhatsAppTransport,
 } from "@bot-whatsapp/whatsapp";
+import type { DatabaseSync } from "@bot-whatsapp/whatsapp/sqlite";
 import type { RawBaileysSocket } from "./connection";
+import { MessageStore } from "./message-store";
 import { ReconnectingBaileysSocket } from "./reconnecting-socket";
 import { createBaileysConnection, type LibrarySession } from "./session";
 import type { MediaDownloader } from "./socket-types";
@@ -22,6 +24,7 @@ const DEFAULT_AUTH_DIR = ".baileys_auth";
 
 export interface BaileysTransportOptions {
   readonly authDir?: string;
+  readonly db?: DatabaseSync;
   readonly logger?: Logger;
   readonly onQr?: QrHandler;
 }
@@ -83,7 +86,13 @@ export function createBaileysTransport(
   const downloadContent: MediaDownloader = (message) =>
     downloadMediaMessage(message, "buffer", {});
 
-  return new BaileysTransport(connection, proxy, downloadContent, logger);
+  return new BaileysTransport(
+    connection,
+    proxy,
+    downloadContent,
+    logger,
+    new MessageStore(options.db)
+  );
 }
 
 async function openLibrary(

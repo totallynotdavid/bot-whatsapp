@@ -75,11 +75,6 @@ export interface TransportTestDriver {
 
   setGroup(chatId: string, participants: GroupFixtureParticipant[]): void;
   setMedia(messageId: string, media: MediaFixture): void;
-  setProfilePic(userId: string, url: string): void;
-
-  // Makes the next profile picture lookup for `userId` reject, as a real
-  // failure (timeout, disconnect, ...) would, distinct from "no picture".
-  failProfilePic(userId: string): void;
 
   // Makes sending a reaction to `messageId` fail even though the message is
   // known, so the "failure is swallowed" behavior is exercised by a real
@@ -267,7 +262,7 @@ export function describeTransportContract(
       ).resolves.toBeUndefined();
     });
 
-    test("isGroupAdmin and removeParticipant use group membership", async () => {
+    test("isGroupAdmin, removeParticipant, and getSelfId use group membership", async () => {
       const driver = createDriver();
       const transport = driver.createTransport();
       const chatId = "120363000000000001@g.us";
@@ -279,6 +274,9 @@ export function describeTransportContract(
       expect(await transport.isGroupAdmin(chatId, "51911111111")).toBe(true);
       expect(await transport.isGroupAdmin(chatId, "51922222222")).toBe(false);
       expect(await transport.isGroupAdmin(chatId, "51999999999")).toBe(false);
+
+      const selfId = transport.getSelfId();
+      expect(selfId === null || typeof selfId === "string").toBe(true);
 
       await transport.removeParticipant(chatId, "51922222222");
       const removals = driver
@@ -316,28 +314,6 @@ export function describeTransportContract(
       expect(downloaded).not.toBeNull();
       expect(downloaded!.mimeType).toBe("image/png");
       expect(downloaded!.buffer.toString()).toBe("png");
-    });
-
-    test("getProfilePicUrl is null without a picture, the url with one", async () => {
-      const driver = createDriver();
-      const transport = driver.createTransport();
-
-      expect(await transport.getProfilePicUrl("51911111111")).toBeNull();
-
-      driver.setProfilePic("51911111111", "https://example.com/pic.jpg");
-      expect(await transport.getProfilePicUrl("51911111111")).toBe(
-        "https://example.com/pic.jpg"
-      );
-    });
-
-    test("getProfilePicUrl rejects on a real failure, not just a missing picture", async () => {
-      const driver = createDriver();
-      const transport = driver.createTransport();
-      driver.failProfilePic("51944444444");
-
-      await expect(transport.getProfilePicUrl("51944444444")).rejects.toThrow(
-        "profile picture lookup failed"
-      );
     });
   });
 }

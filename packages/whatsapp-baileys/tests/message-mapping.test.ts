@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import { normalizePhoneNumber } from "../src/message-mapping";
 
 describe("normalizePhoneNumber", () => {
-  it("removes the JID suffix", () => {
+  it("removes the JID suffix and device tag", () => {
     expect(normalizePhoneNumber("51955555555@s.whatsapp.net")).toBe(
+      "51955555555"
+    );
+    expect(normalizePhoneNumber("51955555555:12@s.whatsapp.net")).toBe(
       "51955555555"
     );
   });

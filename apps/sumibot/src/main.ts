@@ -1,9 +1,22 @@
-import { setupGracefulShutdown } from "./bootstrap/lifecycle";
+import { FakeTransport } from "@bot-whatsapp/whatsapp/fake";
+import { runRepl } from "@bot-whatsapp/whatsapp/repl";
+import { stop, setupGracefulShutdown } from "./bootstrap/lifecycle";
 import { run } from "./bootstrap/run";
 
 try {
-  const { shutdown } = await run();
-  setupGracefulShutdown(shutdown);
+  const repl = process.argv.includes("--repl");
+  const { container, log, shutdown } = await run({ repl });
+
+  if (repl) {
+    await runRepl({
+      transport: container.transport as FakeTransport,
+      defaultUserId: container.ownerPhone,
+      isGroup: true,
+    });
+    await stop(container, log);
+  } else {
+    setupGracefulShutdown(shutdown);
+  }
 } catch (error) {
   console.error(
     JSON.stringify({

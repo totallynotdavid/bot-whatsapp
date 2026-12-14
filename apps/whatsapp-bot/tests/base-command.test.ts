@@ -9,7 +9,7 @@ import { Rank } from "../src/domain/user";
 import { MESSAGES } from "../src/i18n/es";
 import { OWNER_PHONE, REGULAR_PHONE, dm, makeBot } from "./fixtures";
 
-const OWNER_CHAT = `${OWNER_PHONE}@c.us`;
+const OWNER_CHAT = `${OWNER_PHONE}@s.whatsapp.net`;
 
 class FailingCommand extends BaseCommand {
   readonly metadata: CommandMetadata = {
@@ -21,7 +21,7 @@ class FailingCommand extends BaseCommand {
   };
 
   async execute(_context: CommandContext): Promise<CommandResult> {
-    throw new Error("upstream exploded");
+    throw new Error("upstream exploded: secret user payload");
   }
 }
 
@@ -43,7 +43,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("a command that throws logs the error with its name and message id, then replies with the internal error", async () => {
+test("a command that throws logs redacted error metadata and replies with internal error", async () => {
   const errorOutput = vi.spyOn(console, "error").mockImplementation(() => {});
   const { executor } = makeBot(() => [new FailingCommand()]);
 
@@ -62,7 +62,7 @@ test("a command that throws logs the error with its name and message id, then re
       message: "Command failed",
       command: "boom",
       messageId: "msg-fixed",
-      error: "upstream exploded",
+      error: "Error",
     })
   );
 });
@@ -78,7 +78,7 @@ test("a command that succeeds does not notify the owner", async () => {
   expect(sender.sentTo).toEqual([]);
 });
 
-test("a command that throws notifies the owner once", async () => {
+test("a command that throws notifies the owner once with redacted sender and error", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   const { executor, sender } = makeBot(() => [new FailingCommand()]);
 
@@ -92,7 +92,10 @@ test("a command that throws notifies the owner once", async () => {
     userMessage: MESSAGES.errors.internalError,
   });
   expect(sender.sendLog[0]).toContain("Comando: boom");
-  expect(sender.sendLog[0]).toContain("Error: upstream exploded");
+  expect(sender.sendLog[0]).toContain("Usuario: ***2222");
+  expect(sender.sendLog[0]).toContain("Error: Error");
+  expect(sender.sendLog[0]).not.toContain(REGULAR_PHONE);
+  expect(sender.sendLog[0]).not.toContain("secret user payload");
   expect(sender.sendLog[0]).not.toContain("/boom");
 });
 

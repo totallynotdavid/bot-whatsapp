@@ -1,39 +1,23 @@
 # Database
 
-The bot stores its data in PostgreSQL through Supabase. It uses two tables and
-creates neither. [`sql/schema.sql`](../sql/schema.sql) holds both definitions.
-Run it in the Supabase SQL editor, or with `psql`:
+The bot keeps all state in one SQLite file (`DB_PATH`, WAL journal mode, foreign
+keys enabled) opened via `@bot-whatsapp/whatsapp/sqlite`. Tables are created
+automatically on startup.
 
-```bash
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/whatsapp-bot/sql/schema.sql
-```
+## App tables (`apps/whatsapp-bot`)
 
-## paid_users
+- `paid_users` (`phone_number`, `premium_expiry`, `customer_name`): Premium
+  subscriptions (`src/infrastructure/database/repositories/user-repository.ts`).
+- `premium_groups` (`group_id`, `group_name`, `contact_number`, `is_active`):
+  Registered groups
+  (`src/infrastructure/database/repositories/group-repository.ts`).
 
-Users with a premium subscription.
+## Toolkit tables (`@bot-whatsapp/whatsapp` & `@bot-whatsapp/whatsapp-baileys`)
 
-| Column           | Type          | Description                                                 |
-| ---------------- | ------------- | ----------------------------------------------------------- |
-| `phone_number`   | `TEXT`        | The user's WhatsApp number. Primary key.                    |
-| `premium_expiry` | `TIMESTAMPTZ` | When premium ends.                                          |
-| `customer_name`  | `TEXT`        | A display name. `/addpremium` sets it to `Usuario Premium`. |
-
-A user is Premium while `premium_expiry` is later than the current time.
-`/addpremium` writes the row. The repository is
-`src/infrastructure/database/repositories/user-repository.ts`.
-
-## premium_groups
-
-Groups registered by a premium user.
-
-| Column           | Type      | Description                                      |
-| ---------------- | --------- | ------------------------------------------------ |
-| `group_id`       | `TEXT`    | The WhatsApp group ID. Primary key.              |
-| `group_name`     | `TEXT`    | The group's name.                                |
-| `contact_number` | `TEXT`    | The number of the user who registered the group. |
-| `"isActive"`     | `BOOLEAN` | `true` while the bot answers in the group.       |
-
-The column name `isActive` is quoted in the SQL, because Postgres lowercases
-unquoted names and the bot queries `isActive`. `/addgroup` and `/bot` write the
-rows. The repository is
-`src/infrastructure/database/repositories/group-repository.ts`.
+- `feature_switches` (`chat_id`, `feature_key`, `enabled`, `updated_at`):
+  Per-chat feature toggle overrides.
+- `moderation_settings`, `moderation_warnings`, `moderation_log`: Per-group
+  moderation policy, warning window history, and full removal audit log.
+- `baileys_messages` (`id`, `payload`, `seq`): Persistent cache of up to 2000
+  recent WhatsApp messages (preserving binary media keys) so replies, reactions,
+  and media downloads keep working across restarts.

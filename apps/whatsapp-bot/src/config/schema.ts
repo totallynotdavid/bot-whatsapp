@@ -8,24 +8,15 @@ export const configSchema = z.object({
     .string()
     .regex(/^\d{10,15}$/, "Must be 10-15 digits without formatting"),
   COMMAND_PREFIX: z.string().min(1).max(3).default("/"),
-  WHATSAPP_TRANSPORT: z.enum(["wwebjs", "baileys"]).default("wwebjs"),
 
-  SUPABASE_URL: z.url("Invalid Supabase URL"),
-  SUPABASE_KEY: z.string().min(32, "Supabase key too short"),
+  DB_PATH: z.string().min(1).default("./data/whatsapp-bot.sqlite"),
+  BAILEYS_AUTH_DIR: z.string().min(1).default(".baileys_auth"),
+  MAX_CONCURRENT_JOBS: z.coerce.number().int().min(1).max(32).default(4),
 
-  REDIS_HOST: z.string().min(1).default("localhost"),
-  REDIS_PORT: z.coerce.number().int().positive().max(65535).default(6379),
-
-  CHROME_PATH: z.string().optional(),
-
-  SPOTIFY_CLIENT_ID: z.string().optional(),
-  SPOTIFY_CLIENT_SECRET: z.string().optional(),
-
-  IMGUR_CLIENT_ID: z.string().optional(),
-
-  AWS_ACCESS_KEY_ID: z.string().optional(),
-  AWS_SECRET_ACCESS_KEY: z.string().optional(),
-  AWS_REGION: z.string().min(1).default("us-east-1"),
+  TTS_API_URL: z.url("Invalid TTS API URL").optional(),
+  TTS_API_KEY: z.string().min(1).optional(),
+  TTS_MODEL: z.string().min(1).default("gpt-4o-mini-tts"),
+  TTS_VOICE: z.string().min(1).default("alloy"),
 });
 
 export type Config = z.infer<typeof configSchema>;

@@ -44,16 +44,16 @@ function makeFakeSender(failCount = 0) {
       calls.push("isGroupAdmin");
       return true;
     },
+    getSelfId: () => {
+      calls.push("getSelfId");
+      return "51900000001";
+    },
     getMediaInfo: async () => {
       calls.push("getMediaInfo");
       return null;
     },
     downloadMedia: async () => {
       calls.push("downloadMedia");
-      return null;
-    },
-    getProfilePicUrl: async () => {
-      calls.push("getProfilePicUrl");
       return null;
     },
   };
@@ -79,7 +79,7 @@ describe("withRetry", () => {
     vi.useRealTimers();
   });
 
-  test("toChatId, sendReaction, removeParticipant, isGroupAdmin, getMediaInfo, downloadMedia and getProfilePicUrl are forwarded unwrapped", async () => {
+  test("toChatId, sendReaction, removeParticipant, isGroupAdmin, getSelfId, getMediaInfo and downloadMedia are forwarded unwrapped", async () => {
     const { sender, calls } = makeFakeSender();
     const retrying = withRetry(sender);
 
@@ -87,17 +87,17 @@ describe("withRetry", () => {
     await retrying.sendReaction("msg-1", "👍");
     await retrying.removeParticipant(CHAT_ID, "51900000000");
     await retrying.isGroupAdmin(CHAT_ID, "51900000000");
+    expect(retrying.getSelfId()).toBe("51900000001");
     await retrying.getMediaInfo("msg-1");
     await retrying.downloadMedia("msg-1");
-    await retrying.getProfilePicUrl("51900000000");
 
     expect(calls).toEqual([
       "sendReaction:msg-1:👍",
       `removeParticipant:${CHAT_ID}:51900000000`,
       "isGroupAdmin",
+      "getSelfId",
       "getMediaInfo",
       "downloadMedia",
-      "getProfilePicUrl",
     ]);
   });
 
@@ -167,9 +167,9 @@ describe("withRetry", () => {
       sendReaction: async () => {},
       removeParticipant: async () => {},
       isGroupAdmin: async () => true,
+      getSelfId: () => null,
       getMediaInfo: async () => null,
       downloadMedia: async () => null,
-      getProfilePicUrl: async () => null,
     };
     const retrying = withRetry(sender);
 

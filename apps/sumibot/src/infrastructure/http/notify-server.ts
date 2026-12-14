@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import type { Logger, MessageSender } from "@bot-whatsapp/whatsapp";
 
 export type NotifySender = Pick<MessageSender, "toChatId" | "sendText">;
@@ -8,13 +9,18 @@ function reply(status: number, body: Record<string, string>): Response {
   return Response.json(body, { status });
 }
 
+function tokenMatches(header: string | null, expected: string): boolean {
+  if (!header || !header.startsWith("Bearer ")) return false;
+  const provided = Buffer.from(header.slice(7));
+  const target = Buffer.from(expected);
+  if (provided.length !== target.length) return false;
+  return timingSafeEqual(provided, target);
+}
+
 const PHONE_NUMBER = /^\d{10,15}$/;
 const USER_JID = /^(\d{10,15})@(?:s\.whatsapp\.net|c\.us)$/;
 const GROUP_JID = /^\d+(?:-\d+)?@g\.us$/;
 
-// A number or a user JID is rebuilt by the transport, so either works with
-// any transport. A group JID has the same form in every library and is used
-// as given.
 function resolveChatId(
   recipient: string,
   toChatId: NotifySender["toChatId"]
@@ -34,7 +40,8 @@ function resolveChatId(
 export function createNotifyHandler(
   sender: NotifySender,
   ownerPhone: string,
-  log: Logger
+  log: Logger,
+  notifyToken?: string
 ): (request: Request) => Promise<Response> {
   return async (request) => {
     if (new URL(request.url).pathname !== NOTIFY_PATH) {
@@ -42,6 +49,12 @@ export function createNotifyHandler(
     }
     if (request.method !== "POST") {
       return reply(405, { status: "method not allowed" });
+    }
+    if (
+      notifyToken &&
+      !tokenMatches(request.headers.get("authorization"), notifyToken)
+    ) {
+      return reply(401, { status: "unauthorized" });
     }
 
     const body: unknown = await request.json().catch(() => null);

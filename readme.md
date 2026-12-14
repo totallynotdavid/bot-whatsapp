@@ -1,39 +1,14 @@
 # WhatsAppBot
 
-A WhatsApp bot for Spanish-speaking groups, written in TypeScript and run with
-Bun. It turns images and videos into stickers, sends Spotify previews, downloads
-books from Anna's Archive, reads text aloud, renders LaTeX and applies meme
-effects to profile pictures. A group gets these commands after a premium user
-registers it.
+A modular TypeScript/Bun WhatsApp bot toolkit and two self-hosted example bots
+backed by SQLite (`node:sqlite`, WAL mode) and `ffmpeg` — with zero external
+infrastructure (no Supabase, no Redis, no headless Chrome).
 
-The bot replies only in Spanish. One process serves one WhatsApp number. It has
-no HTTP server. Premium is granted by hand with `/addpremium`. There are no
-payments.
+## Try it offline
 
-```
-User: /help
-Bot: 🤖 *Comandos del bot*
-
-Comandos disponibles (REGULAR):
-
-/docs
-/edit
-/help
-/kick
-/say
-/spot
-/sticker
-/subscription
-/tex
-
-Escribe /help <comando> para más detalles.
-```
-
-## Install
-
-You need [mise](https://mise.jdx.dev), which installs Bun and ffmpeg at the
-versions in `mise.toml`, Redis and a Supabase project with two tables
-([`apps/whatsapp-bot/sql/schema.sql`](apps/whatsapp-bot/sql/schema.sql)).
+You need [mise](https://mise.jdx.dev) (installs Bun, Node, and `ffmpeg` at the
+versions in `mise.toml`). No phone or database setup is needed to try the
+offline REPL:
 
 ```bash
 git clone https://github.com/totallynotdavid/bot-whatsapp
@@ -41,54 +16,50 @@ cd bot-whatsapp
 mise install
 bun install --frozen-lockfile
 
-cp apps/whatsapp-bot/.env.example apps/whatsapp-bot/.env
-# Edit apps/whatsapp-bot/.env: OWNER_PHONE, SUPABASE_URL, SUPABASE_KEY
-
-cd apps/whatsapp-bot
-bun start
+OWNER_PHONE=51999999999 bun run repl
 ```
 
-The first start prints a QR code in the terminal. Scan it from WhatsApp under
-_Linked devices_. [Getting started](apps/whatsapp-bot/docs/getting-started.md)
-lists every prerequisite and walks through the first commands.
-
-## Features
-
-- `/sticker`: image or video to sticker.
-- `/spot artist|song`: 30-second Spotify preview.
-- `/say [-voice] text`: Spanish voice note, from text or a replied message.
-- `/docs search`: search and download from Anna's Archive.
-- `/edit effect @user`: meme effects on profile pictures.
-- `/tex code`: LaTeX math as a PNG image.
-- `/kick`: remove a user from a group.
-- `/subscription`: premium status and expiry.
-- `/addgroup`, `/bot on|off`: register a group, and switch the bot on or off
-  there.
-- `/addpremium`, `/refresh`, `/global`: owner tools.
-
-Stickers, Spotify previews and document downloads run as queue jobs (BullMQ on
-Redis) with retries and one failure reply.
-[Commands](apps/whatsapp-bot/docs/commands.md) lists usage, aliases and ranks.
+```text
+Offline REPL ready (:group [id], :dm, :user <phone>, :admin on|off, :quit)
+/help
+bot> 🤖 *Comandos del bot*
+...
+```
 
 ## Workspace layout
 
-A bun workspace with one lockfile and one set of checks.
+A Bun workspace with one lockfile and one set of checks (`bun run check`).
 
-| Path                        | Holds                                                                               |
-| --------------------------- | ----------------------------------------------------------------------------------- |
-| `apps/whatsapp-bot`         | The bot above: commands, jobs, and the database and queue adapters.                 |
-| `apps/sumibot`              | [SumiBot](apps/sumibot/readme.md): logs a library's opening and closing.            |
-| `packages/whatsapp`         | The `WhatsAppTransport` contract the apps code against. It names no library.        |
-| `packages/whatsapp-wwebjs`  | A transport over [whatsapp-web.js](https://github.com/pedroslopez/whatsapp-web.js). |
-| `packages/whatsapp-baileys` | A transport over [Baileys](https://github.com/WhiskeySockets/Baileys).              |
+| Path                        | Holds                                                                                                                                                                      |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/whatsapp`         | Capability-split transport interfaces, SQLite opener, feature switches, moderation guardrails, media converters, bounded queue, rate limiter, fake transport, and REPL.    |
+| `packages/whatsapp-baileys` | [Baileys](https://github.com/WhiskeySockets/Baileys) transport adapter with SQLite message persistence.                                                                    |
+| `apps/whatsapp-bot`         | General-purpose Spanish bot: stickers (`/sticker`), OpenAI-compatible TTS (`/say`), LaTeX (`/tex`), moderation (`/kick`, `/warn`), per-chat `/features`, and group gating. |
+| `apps/sumibot`              | [SumiBot](apps/sumibot/readme.md): library attendance example bot over SQLite, local photo storage, and an HTTP `/send-message` hook.                                      |
+
+## Features
+
+- **Capability-split transport seam (`@bot-whatsapp/whatsapp`):** Narrow
+  contracts (`AddressMapper`, `TextSender`, `MediaSender`, `GroupModeration`,
+  `MediaTransfer`, `SessionLifecycle`) plus `FakeTransport` and `runRepl`.
+- **Zero-infra persistence:** `node:sqlite` in WAL mode stores users, groups,
+  per-chat feature switches, moderation logs, and Baileys message history across
+  restarts.
+- **Stickers & audio (`@bot-whatsapp/whatsapp/media`):** Pure-`ffmpeg`
+  progressive WebP ladder (100 KB static / 500 KB animated ceilings, 512x512
+  transparent canvas) and mono 48 kHz Ogg/Opus voice-note encoding verified with
+  `ffprobe`.
+- **Single feature registry:** One definition drives execution, `/features`, and
+  `/help` discovery.
+- **Moderation guardrails:** Blocks self/bot removal, enforces warn-first
+  windows and per-group daily removal caps, and logs every action in SQLite.
 
 ## Documentation
 
-- [Manual](apps/whatsapp-bot/docs/readme.md): setup, configuration, commands,
-  deployment and how the bot works.
-- [Architecture](apps/whatsapp-bot/docs/architecture.md): the code map and the
-  layering rules.
-- [Contributing](.github/contributing.md): set up, check and change the code.
+- [WhatsAppBot manual](apps/whatsapp-bot/docs/readme.md): setup, configuration,
+  commands, deployment, and architecture.
+- [SumiBot](apps/sumibot/readme.md): SQLite + local-storage example bot.
+- [Contributing](.github/contributing.md): set up, check, and change the code.
 
 ## License
 
