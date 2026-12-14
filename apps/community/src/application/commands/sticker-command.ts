@@ -11,7 +11,7 @@ import {
   validateMedia,
 } from "../../lib/validation/media-validator";
 import { log } from "../../lib/logging/logger";
-import { redactError, redactPhone } from "@bot-whatsapp/whatsapp";
+import { redactError } from "@bot-whatsapp/whatsapp";
 
 const EXTENSION_BY_MIME: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -104,7 +104,7 @@ export class StickerCommand extends BaseCommand {
 
     log("info", "Sticker job scheduled", {
       messageId,
-      userId: redactPhone(context.user.phoneNumber),
+      userId: context.user.phoneNumber,
     });
 
     return {
