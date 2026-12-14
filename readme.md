@@ -43,8 +43,8 @@ Run the library attendance bot offline with
   moderation (`/kick`, `/warn`), per-chat `/features`, and group gating. With an
   API key, direct messages can ask for these in plain language.
 - **Library bot (`@bot-whatsapp/library`):** Spanish attendance logging
-  (`!abierto`, `!cerrado`, `!estado`, `!revisar`) with local photo storage and
-  an HTTP `POST /send-message` hook.
+  (`!abierto`, `!cerrado`, `!estado`, `!revisar`) with local photo storage, an
+  HTTP `POST /send-message` hook and an MCP endpoint.
 - **Pure-`ffmpeg` media (`@bot-whatsapp/whatsapp/media`):** Progressive 512x512
   WebP sticker ladder (100 KB static, 500 KB and 6s animated ceilings) and mono
   48 kHz Ogg/Opus voice-note encoding.

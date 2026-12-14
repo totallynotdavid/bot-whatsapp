@@ -12,6 +12,7 @@ lint and test workflows.
 | `packages/whatsapp-baileys` | The Baileys transport, with SQLite message persistence (`baileys_messages`).                         |
 | `packages/whatsapp-cloud`   | The Meta Cloud API transport: webhook handler and Graph calls. No app uses it yet.                   |
 | `packages/core`             | Command dispatch, received-message dedupe, the persistent send queue and shutdown.                   |
+| `packages/mcp`              | The MCP endpoint over a bot's read tools and its send queue.                                         |
 | `packages/whatsapp`         | Logger, SQLite helper, feature registry, moderation guard, media converter and queue.                |
 | `apps/community`            | Community WhatsApp bot (`/sticker`, `/say`, `/tex`, `/kick`, `/warn`, `/features`, group gating).    |
 | `apps/library`              | Library attendance WhatsApp bot (`!abierto`, `!cerrado`, `!estado`, `!revisar`, HTTP notify server). |
@@ -110,6 +111,10 @@ of its modules and its outbox. Both apps run on it.
   tool for a direct message without the prefix, and the command runs through the
   same hooks as a typed one. The router is never offered a `moderate` tool, and
   group messages never reach it.
+- [`createMcpEndpoint`](../packages/mcp/src/index.ts) serves the same tools over
+  MCP. `bot.call` runs a `read` tool through the hooks' permission check and
+  sends nothing. Sending is a separate scope with its own token. Only the
+  library bot mounts it.
 
 ## Ports in `apps/community`
 

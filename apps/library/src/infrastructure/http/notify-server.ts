@@ -28,7 +28,10 @@ function tokenMatches(header: string | null, expected: string): boolean {
 // Callers of this endpoint may still write the "<phone>@c.us" form.
 const LEGACY_SUFFIX = /@c\.us$/;
 
-function within(delivery: Promise<Delivery>, ms: number): Promise<Delivery> {
+export function within(
+  delivery: Promise<Delivery>,
+  ms: number
+): Promise<Delivery> {
   let timer: ReturnType<typeof setTimeout>;
   const late = new Promise<Delivery>((resolve) => {
     timer = setTimeout(resolve, ms, { kind: "queued" });

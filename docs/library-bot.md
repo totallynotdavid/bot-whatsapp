@@ -54,6 +54,25 @@ When `NOTIFY_TOKEN` is set, requests without the matching Bearer token receive
 | `202 {"status":"queued"}` | Not sent within 15 seconds. It stays queued; do not send it again. |
 | `500 {"status":"error"}`  | The send failed for good.                                          |
 
+## MCP
+
+With `MCP_READ_TOKEN` or `MCP_SEND_TOKEN` set, the same server answers
+[MCP](https://modelcontextprotocol.io) over streamable HTTP on `/mcp`. The
+bearer token picks the tools:
+
+| Token            | Tools                                                             |
+| ---------------- | ----------------------------------------------------------------- |
+| `MCP_READ_TOKEN` | `estado` and `revisar`, run as the owner. Photos come as caption. |
+| `MCP_SEND_TOKEN` | `send_message` with `to` (phone number or chat id) and `text`.    |
+
+```bash
+claude mcp add --transport http library http://127.0.0.1:6000/mcp \
+  --header "Authorization: Bearer <MCP_READ_TOKEN>"
+```
+
+`send_message` answers `sent`, or `queued` when the send is still to go out. No
+token opens a command that moderates.
+
 ## Shutdown
 
 [`lifecycle.ts`](../apps/library/src/bootstrap/lifecycle.ts) handles termination
