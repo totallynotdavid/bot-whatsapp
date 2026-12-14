@@ -1,4 +1,8 @@
-import { isJidGroup, type WAMessage } from "@whiskeysockets/baileys";
+import {
+  isJidGroup,
+  type GroupParticipant,
+  type WAMessage,
+} from "@whiskeysockets/baileys";
 import type { IncomingMessage, Logger } from "@bot-whatsapp/whatsapp";
 import {
   buildQuotedMessage,
@@ -7,6 +11,7 @@ import {
   extractMediaType,
   toDate,
 } from "./message-content";
+import { memberPhoneJid } from "./group-members";
 import { normalizePhoneNumber, preferPhoneNumberJid } from "./message-mapping";
 import type { MessageStore } from "./message-store";
 import type { BaileysSocket, MessagesUpsertEvent } from "./socket-types";
@@ -89,27 +94,30 @@ export class BaileysReceiver {
     // never a group even though it also carries a `participant`.
     const isGroup = Boolean(isJidGroup(chatId));
     const senderJid = isGroup ? (raw.key.participant ?? "") : chatId;
-    const senderId = normalizePhoneNumber(
-      preferPhoneNumberJid(senderJid, raw.key)
-    );
 
     let groupName: string | undefined;
+    let members: readonly GroupParticipant[] = [];
     if (isGroup) {
       try {
         const metadata = await this.socket.groupMetadata(chatId);
         groupName = metadata.subject;
+        members = metadata.participants;
       } catch {
         // Group metadata unavailable; the message still carries useful data.
       }
     }
 
+    const userId = (jid: string): string =>
+      normalizePhoneNumber(
+        memberPhoneJid(members, jid) ?? preferPhoneNumberJid(jid, raw.key)
+      );
     const context = extractContextInfo(raw.message);
     const mediaType = extractMediaType(raw.message);
 
     return {
       id: raw.key.id ?? "",
       chatId,
-      senderId,
+      senderId: userId(senderJid),
       senderName: raw.pushName || "Usuario",
       body,
       timestamp: toDate(raw.messageTimestamp),
@@ -117,14 +125,10 @@ export class BaileysReceiver {
       groupName,
       hasMedia: mediaType !== undefined,
       mediaType,
-      mentionedUserIds: (context?.mentionedJid ?? []).map((jid) =>
-        normalizePhoneNumber(preferPhoneNumberJid(jid, raw.key))
-      ),
+      mentionedUserIds: (context?.mentionedJid ?? []).map(userId),
       quotedMessageId: context?.stanzaId ?? undefined,
       quotedUserId: context?.participant
-        ? normalizePhoneNumber(
-            preferPhoneNumberJid(context.participant, raw.key)
-          )
+        ? userId(context.participant)
         : undefined,
       quotedBody: context?.quotedMessage
         ? extractBody(context.quotedMessage)

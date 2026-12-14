@@ -36,7 +36,7 @@ export interface BaileysSocket {
     jid: string,
     participants: string[],
     action: ParticipantAction
-  ): Promise<unknown>;
+  ): Promise<readonly { readonly status: string }[]>;
   end(error: Error | undefined): Promise<void>;
 }
 

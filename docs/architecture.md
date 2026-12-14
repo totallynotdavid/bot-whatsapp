@@ -49,6 +49,10 @@ bounded queue, rate limiter, `FakeTransport`, and `runRepl`.
 shared contract suite (`packages/whatsapp/src/testing.ts`) runs against both
 `FakeTransport` and `BaileysTransport` (with a mocked socket).
 
+The app identifies users by phone number. WhatsApp addresses many groups by LID,
+an opaque id. The adapter translates both ways with the group's member list
+([`group-members.ts`](../packages/whatsapp-baileys/src/group-members.ts)).
+
 `packages/whatsapp-baileys/src/message-store.ts` caches recent messages in the
 `baileys_messages` SQLite table (up to 2000 rows, preserving binary `Uint8Array`
 keys) so reactions, quotes, and downloads work across process restarts.
