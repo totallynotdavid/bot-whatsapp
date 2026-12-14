@@ -1,14 +1,10 @@
-import type {
-  Logger,
-  QrHandler,
-  WhatsAppTransport,
-} from "@bot-whatsapp/whatsapp";
-import { FakeTransport } from "@bot-whatsapp/whatsapp/fake";
+import type { Transport } from "@bot-whatsapp/transport";
+import { FakeTransport } from "@bot-whatsapp/transport/fake";
+import type { Logger, QrHandler } from "@bot-whatsapp/whatsapp";
 import { openDatabase, type DatabaseSync } from "@bot-whatsapp/whatsapp/sqlite";
 import { renderQrToTerminal } from "@bot-whatsapp/whatsapp/terminal-qr";
 import { createCommands } from "../application/commands";
 import { MessageHandler } from "../application/handlers/message-handler";
-import type { ReplySender } from "../application/ports/reply-sender";
 import type { Config } from "../config";
 import {
   createNotifyHandler,
@@ -29,8 +25,7 @@ import {
 
 export interface Container {
   readonly db: DatabaseSync;
-  readonly transport: WhatsAppTransport;
-  readonly sender: ReplySender;
+  readonly transport: Transport;
   readonly handler: MessageHandler;
   readonly notifyServer: NotifyServer;
   readonly ownerPhone: string;
@@ -43,14 +38,12 @@ export interface TransportOptions {
   readonly onQr: QrHandler;
 }
 
-export type BaileysFactory = (
-  options: TransportOptions
-) => Promise<WhatsAppTransport>;
+export type BaileysFactory = (options: TransportOptions) => Promise<Transport>;
 
 const defaultBaileysFactory: BaileysFactory = async (options) => {
-  const { createBaileysTransport } =
+  const { createBaileysAdapter } =
     await import("@bot-whatsapp/whatsapp-baileys");
-  return createBaileysTransport(options);
+  return createBaileysAdapter(options);
 };
 
 export interface ContainerOverrides {
@@ -78,7 +71,7 @@ export async function buildContainer(
         onQr: renderQr,
       });
 
-  const sender = retryingMediaDownloads(transport);
+  const messaging = retryingMediaDownloads(transport);
   const now = () => new Date();
 
   const attendanceStore = new SqliteAttendanceStore(db);
@@ -87,7 +80,7 @@ export async function buildContainer(
   }
 
   const commands = createCommands({
-    sender,
+    messaging,
     attendance: retryingReads(attendanceStore),
     photos: new LocalPhotoStorage(config.PHOTOS_DIR),
     images: retryingImageDownloads(new LocalPhotoReader(config.PHOTOS_DIR)),
@@ -98,17 +91,21 @@ export async function buildContainer(
   return {
     db,
     transport,
-    sender,
     handler: new MessageHandler(
       commands,
-      sender,
+      messaging,
       new SqliteEventLog(db),
       config.COMMAND_PREFIX,
       log,
       now
     ),
     notifyServer: createNotifyServer(
-      createNotifyHandler(sender, config.OWNER_PHONE, log, config.NOTIFY_TOKEN),
+      createNotifyHandler(
+        messaging,
+        config.OWNER_PHONE,
+        log,
+        config.NOTIFY_TOKEN
+      ),
       config.HTTP_HOST,
       config.HTTP_PORT
     ),

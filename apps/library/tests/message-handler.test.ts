@@ -27,7 +27,6 @@ async function startBot(world: World, prefix = "!") {
   await start(
     {
       transport: world.transport,
-      sender: world.transport,
       handler,
       notifyServer: { start: () => 6000 },
       ownerPhone: OWNER_PHONE,
@@ -35,7 +34,7 @@ async function startBot(world: World, prefix = "!") {
     world.deps.log,
     async () => {}
   );
-  world.transport.texts.length = 0;
+  world.transport.sent.length = 0;
   return handler;
 }
 
@@ -44,23 +43,23 @@ describe("message handler", () => {
     const world = makeWorld();
     await startBot(world);
 
-    await world.transport.deliver(makeMessage({ body: "!estado" }));
+    await world.transport.deliver(makeMessage({ text: "!estado" }));
 
     expect(world.transport.texts).toEqual([
-      { chatId: GROUP_CHAT, text: "La biblioteca está cerrada." },
+      { chatId: GROUP_CHAT.id, text: "La biblioteca está cerrada." },
     ]);
     expect(world.events.usages).toEqual([
       {
         commandId: "!estado",
         commandName: "estado",
         message: expect.objectContaining({
-          senderId: LIBRARIAN_PHONE,
-          body: "!estado",
+          senderPhone: LIBRARIAN_PHONE,
+          text: "!estado",
         }),
         at: world.clock,
       },
     ]);
-    expect(world.transport.reactions).toEqual([
+    expect(world.transport.emojis).toEqual([
       { messageId: "msg-1", emoji: "✅" },
     ]);
   });
@@ -80,7 +79,7 @@ describe("message handler", () => {
     const world = makeWorld();
     await startBot(world);
 
-    await world.transport.deliver(makeMessage({ body: "  !ESTADO por favor" }));
+    await world.transport.deliver(makeMessage({ text: "  !ESTADO por favor" }));
 
     expect(world.transport.texts).toHaveLength(1);
   });
@@ -89,7 +88,7 @@ describe("message handler", () => {
     const world = makeWorld();
     await startBot(world);
 
-    await world.transport.deliver(makeMessage({ body: "!estado\nhola" }));
+    await world.transport.deliver(makeMessage({ text: "!estado\nhola" }));
 
     expect(world.transport.texts[0]?.text).toBe("La biblioteca está cerrada.");
   });
@@ -98,14 +97,14 @@ describe("message handler", () => {
     const world = makeWorld();
     const handler = await startBot(world);
 
-    await world.transport.deliver(makeMessage({ body: "buenos días" }));
-    await handler.handle(makeMessage({ body: "estado !" }));
-    await handler.handle(makeMessage({ body: "!" }));
+    await world.transport.deliver(makeMessage({ text: "buenos días" }));
+    await handler.handle(makeMessage({ text: "estado !" }));
+    await handler.handle(makeMessage({ text: "!" }));
 
     expect(world.transport.texts).toEqual([]);
     expect(world.events.usages).toEqual([]);
     expect(world.events.failures).toEqual([]);
-    expect(world.transport.reactions).toEqual([]);
+    expect(world.transport.emojis).toEqual([]);
   });
 
   test("ignores commands sent in a private chat", async () => {
@@ -114,9 +113,8 @@ describe("message handler", () => {
 
     await handler.handle(
       makeMessage({
-        body: "!estado",
-        isGroup: false,
-        chatId: `${LIBRARIAN_PHONE}@s.whatsapp.net`,
+        text: "!estado",
+        chat: world.transport.directChat(LIBRARIAN_PHONE),
       })
     );
 
@@ -128,10 +126,10 @@ describe("message handler", () => {
     const world = makeWorld();
     const handler = await startBot(world, "#");
 
-    await handler.handle(makeMessage({ body: "!estado" }));
+    await handler.handle(makeMessage({ text: "!estado" }));
     expect(world.transport.texts).toEqual([]);
 
-    await world.transport.deliver(makeMessage({ body: "#estado" }));
+    await world.transport.deliver(makeMessage({ text: "#estado" }));
     expect(world.transport.texts).toHaveLength(1);
     expect(world.events.usages[0]?.commandId).toBe("#estado");
   });
@@ -140,15 +138,15 @@ describe("message handler", () => {
     const world = makeWorld();
     await startBot(world);
 
-    await world.transport.deliver(makeMessage({ body: "!traducir hola" }));
+    await world.transport.deliver(makeMessage({ text: "!traducir hola" }));
 
     expect(world.events.failures).toHaveLength(1);
     expect(world.events.failures[0]?.error).toEqual(
       new Error("Unrecognized command: traducir")
     );
-    expect(world.events.failures[0]?.message.senderId).toBe(LIBRARIAN_PHONE);
+    expect(world.events.failures[0]?.message.senderPhone).toBe(LIBRARIAN_PHONE);
     expect(world.transport.texts).toEqual([]);
-    expect(world.transport.reactions).toEqual([]);
+    expect(world.transport.emojis).toEqual([]);
     expect(world.events.usages).toEqual([]);
   });
 
@@ -156,8 +154,10 @@ describe("message handler", () => {
     const world = makeWorld();
     await startBot(world);
 
-    for (const senderId of [OWNER_PHONE, "51955555555"]) {
-      await world.transport.deliver(makeMessage({ body: "!estado", senderId }));
+    for (const senderPhone of [OWNER_PHONE, "51955555555"]) {
+      await world.transport.deliver(
+        makeMessage({ text: "!estado", senderPhone })
+      );
     }
 
     expect(world.transport.texts).toHaveLength(2);
@@ -181,13 +181,13 @@ describe("message handler", () => {
     );
 
     await expect(
-      handler.handle(makeMessage({ body: "!roto" }))
+      handler.handle(makeMessage({ text: "!roto" }))
     ).resolves.toBeUndefined();
 
     expect(world.events.failures).toEqual([
       expect.objectContaining({ error: new Error("boom") }),
     ]);
-    expect(world.transport.reactions).toEqual([]);
+    expect(world.transport.emojis).toEqual([]);
     expect(world.logs[0]).toMatchObject({
       level: "error",
       message: "Message processing failed",
@@ -199,10 +199,10 @@ describe("message handler", () => {
     world.events.failWrites = true;
     await startBot(world);
 
-    await world.transport.deliver(makeMessage({ body: "!estado" }));
+    await world.transport.deliver(makeMessage({ text: "!estado" }));
 
     expect(world.transport.texts).toHaveLength(1);
-    expect(world.transport.reactions).toHaveLength(1);
+    expect(world.transport.emojis).toHaveLength(1);
     expect(world.logs.at(-1)).toMatchObject({
       level: "warn",
       message: "Could not write to the event log",
@@ -215,12 +215,12 @@ describe("message handler", () => {
     const handler = await startBot(world);
 
     await expect(
-      handler.handle(makeMessage({ body: "!nada" }))
+      handler.handle(makeMessage({ text: "!nada" }))
     ).resolves.toBeUndefined();
   });
 
   test.each([
-    ["a photo is missing", () => {}, () => makeMessage({ body: "!abierto" })],
+    ["a photo is missing", () => {}, () => makeMessage({ text: "!abierto" })],
     [
       "the record cannot be written",
       (world: World) => {
@@ -239,14 +239,14 @@ describe("message handler", () => {
       (world: World) => {
         world.attendance.failReads = true;
       },
-      () => makeMessage({ body: "!estado" }),
+      () => makeMessage({ text: "!estado" }),
     ],
     [
       "the openings cannot be read",
       (world: World) => {
         world.attendance.failReads = true;
       },
-      () => makeMessage({ body: "!revisar" }),
+      () => makeMessage({ text: "!revisar" }),
     ],
   ])("replies but does not react when %s", async (_name, arrange, message) => {
     const world = makeWorld();
@@ -256,7 +256,7 @@ describe("message handler", () => {
     await world.transport.deliver(message());
 
     expect(world.transport.texts).toHaveLength(1);
-    expect(world.transport.reactions).toEqual([]);
+    expect(world.transport.emojis).toEqual([]);
     expect(world.events.usages).toHaveLength(1);
     expect(world.events.failures).toEqual([]);
   });
@@ -272,25 +272,27 @@ describe("message handler", () => {
     world.attendance.failLibrarianLookups = true;
     await startBot(world);
 
-    await world.transport.deliver(makeMessage({ body: "!estado" }));
+    await world.transport.deliver(makeMessage({ text: "!estado" }));
 
     expect(world.transport.texts).toHaveLength(1);
-    expect(world.transport.reactions).toHaveLength(1);
+    expect(world.transport.emojis).toHaveLength(1);
   });
 
   test("a reply the transport drops is not sent again, and the command is logged as failed", async () => {
     const world = makeWorld();
     world.transport.attachMedia("msg-1", "jpeg-bytes");
     await startBot(world);
-    world.transport.failNextSends(1);
+    world.transport.failNextSend("transient", "connection closed");
 
     await world.transport.deliver(makePhotoMessage("!abierto"));
 
     expect(world.attendance.records).toHaveLength(1);
     expect(world.transport.texts).toEqual([]);
-    expect(world.transport.reactions).toEqual([]);
+    expect(world.transport.emojis).toEqual([]);
     expect(world.events.failures).toEqual([
-      expect.objectContaining({ error: new Error("connection closed") }),
+      expect.objectContaining({
+        error: new Error("Send transient: connection closed"),
+      }),
     ]);
   });
 
@@ -311,7 +313,7 @@ describe("message handler", () => {
     ).toThrow("Command already registered: abierto");
   });
 
-  test("the transport filter accepts exactly the messages that parse as commands", async () => {
+  test("the command prefilter accepts exactly what parses as a command", async () => {
     const world = makeWorld();
     const handler = await startBot(world);
 

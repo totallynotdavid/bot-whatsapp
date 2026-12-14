@@ -33,38 +33,32 @@ describe("POST /send-message", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: "sent" });
-    expect(transport.texts).toEqual([
-      { chatId: "51988888888@s.whatsapp.net", text: "hola" },
-    ]);
+    expect(transport.texts).toEqual([{ chatId: "51988888888", text: "hola" }]);
   });
 
-  test.each(["51988888888@s.whatsapp.net", "51988888888@c.us"])(
-    "addresses the user jid %s through the transport",
-    async (recipientNumber) => {
-      const { transport, handle } = setup();
+  test("drops the whatsapp-web.js suffix older callers still send", async () => {
+    const { transport, handle } = setup();
 
-      const response = await handle(post({ text: "hola", recipientNumber }));
+    const response = await handle(
+      post({ text: "hola", recipientNumber: "51988888888@c.us" })
+    );
 
-      expect(response.status).toBe(200);
-      expect(transport.texts).toEqual([
-        { chatId: "51988888888@s.whatsapp.net", text: "hola" },
-      ]);
-    }
-  );
+    expect(response.status).toBe(200);
+    expect(transport.texts).toEqual([{ chatId: "51988888888", text: "hola" }]);
+  });
 
-  test.each(["120363000000000000@g.us", "51988888888-1600000000@g.us"])(
-    "sends to the group jid %s unchanged",
-    async (groupJid) => {
-      const { transport, handle } = setup();
+  test("sends to a chat address the transport understands", async () => {
+    const { transport, handle } = setup();
 
-      const response = await handle(
-        post({ text: "hola", recipientNumber: groupJid })
-      );
+    const response = await handle(
+      post({ text: "hola", recipientNumber: "group:biblioteca" })
+    );
 
-      expect(response.status).toBe(200);
-      expect(transport.texts).toEqual([{ chatId: groupJid, text: "hola" }]);
-    }
-  );
+    expect(response.status).toBe(200);
+    expect(transport.texts).toEqual([
+      { chatId: "group:biblioteca", text: "hola" },
+    ]);
+  });
 
   test("sends to the owner when no number is given", async () => {
     const { transport, handle } = setup();
@@ -72,9 +66,7 @@ describe("POST /send-message", () => {
     const response = await handle(post({ text: "hola" }));
 
     expect(response.status).toBe(200);
-    expect(transport.texts).toEqual([
-      { chatId: `${OWNER_PHONE}@s.whatsapp.net`, text: "hola" },
-    ]);
+    expect(transport.texts).toEqual([{ chatId: OWNER_PHONE, text: "hola" }]);
   });
 
   test.each([
@@ -85,20 +77,8 @@ describe("POST /send-message", () => {
     ["a number that is too short", { text: "hola", recipientNumber: "12345" }],
     ["a number that is not a string", { text: "hola", recipientNumber: 5 }],
     [
-      "a jid of an unknown kind",
+      "an address the transport does not know",
       { text: "hola", recipientNumber: "51988888888@broadcast" },
-    ],
-    [
-      "a user jid with letters",
-      { text: "hola", recipientNumber: "abc@s.whatsapp.net" },
-    ],
-    [
-      "a group jid with letters",
-      { text: "hola", recipientNumber: "team@g.us" },
-    ],
-    [
-      "a jid with text around it",
-      { text: "hola", recipientNumber: " 12036300000000@g.us;" },
     ],
     ["a non-object body", "[1,2]"],
     ["a body that is not JSON", "{oops"],
@@ -114,7 +94,7 @@ describe("POST /send-message", () => {
 
   test("answers 500 and logs when the send fails", async () => {
     const { transport, handle, entries } = setup();
-    transport.failNextSends(1);
+    transport.failNextSend("transient", "connection closed");
 
     const response = await handle(post({ text: "hola" }));
 
@@ -124,7 +104,7 @@ describe("POST /send-message", () => {
       {
         level: "error",
         message: "Could not send the requested message",
-        metadata: { error: "connection closed" },
+        metadata: { error: "Send transient: connection closed" },
       },
     ]);
   });

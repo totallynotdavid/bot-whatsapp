@@ -3,7 +3,7 @@ import type { Command } from "../../domain/command";
 import { parseCommand, type Message } from "../../domain/message";
 import { COMPLETE_EMOJI } from "../../config/constants";
 import type { EventLog } from "../ports/event-log";
-import type { ReplySender } from "../ports/reply-sender";
+import type { Messaging } from "../ports/messaging";
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -14,7 +14,7 @@ export class MessageHandler {
 
   constructor(
     commands: readonly Command[],
-    private readonly sender: Pick<ReplySender, "sendReaction">,
+    private readonly messaging: Pick<Messaging, "reactions">,
     private readonly events: EventLog,
     private readonly prefix: string,
     private readonly log: Logger,
@@ -34,11 +34,11 @@ export class MessageHandler {
 
   // Never rejects: a message that fails is logged and the next one still runs.
   async handle(message: Message): Promise<void> {
-    if (!message.isGroup) {
+    if (message.chat.kind !== "group") {
       return;
     }
 
-    const parsed = parseCommand(message.body, this.prefix);
+    const parsed = parseCommand(message.text, this.prefix);
     if (!parsed) {
       return;
     }
@@ -59,7 +59,7 @@ export class MessageHandler {
       ]);
     } catch (error) {
       this.log("error", "Message processing failed", {
-        messageId: message.id,
+        messageId: message.ref.id,
         error: describeError(error),
       });
       await this.recordFailure(message, error);
@@ -68,7 +68,7 @@ export class MessageHandler {
 
   private async execute(command: Command, message: Message): Promise<void> {
     if ((await command.run(message)) === "completed") {
-      await this.sender.sendReaction(message.id, COMPLETE_EMOJI);
+      await this.messaging.reactions?.react(message.ref, COMPLETE_EMOJI);
     }
   }
 

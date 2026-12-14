@@ -1,15 +1,17 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
+  ChatRef,
   DownloadedMedia,
-  IncomingMessage,
-  Logger,
-  LogLevel,
-  MediaInfo,
-  WhatsAppTransport,
-} from "@bot-whatsapp/whatsapp";
+  Inbound,
+  MediaRef,
+  MediaType,
+} from "@bot-whatsapp/transport";
+import { FakeTransport as SharedFakeTransport } from "@bot-whatsapp/transport/fake";
+import type { Logger, LogLevel } from "@bot-whatsapp/whatsapp";
 import type { CommandDeps } from "../src/application/command-deps";
+import type { Message } from "../src/domain/message";
 import type { AttendanceStore } from "../src/application/ports/attendance-store";
 import type { EventLog } from "../src/application/ports/event-log";
 import type {
@@ -26,37 +28,42 @@ import type {
 
 export const OWNER_PHONE = "51900000000";
 export const LIBRARIAN_PHONE = "51911111111";
-export const GROUP_CHAT = "120363000000000000@g.us";
+export const GROUP_CHAT: ChatRef = {
+  channel: "fake",
+  id: "group:biblioteca",
+  kind: "group",
+};
 
-export function makeMessage(
-  overrides: Partial<IncomingMessage> = {}
-): IncomingMessage {
+export function makeMessage(overrides: Partial<Message> = {}): Message {
+  const chat = overrides.chat ?? GROUP_CHAT;
+  const senderPhone = overrides.senderPhone ?? LIBRARIAN_PHONE;
   return {
-    id: "msg-1",
-    chatId: GROUP_CHAT,
-    senderId: LIBRARIAN_PHONE,
+    ref: { chat, id: "msg-1" },
+    chat,
+    chatName: "Biblioteca",
+    sender: { id: senderPhone, phone: senderPhone },
+    senderPhone,
     senderName: "Ana",
-    body: "",
+    text: "",
     timestamp: new Date("2025-03-10T14:00:00Z"),
-    isGroup: true,
-    groupName: "Biblioteca",
-    hasMedia: false,
-    mentionedUserIds: [],
+    mentions: [],
     ...overrides,
   };
 }
 
-export function makePhotoMessage(
-  body: string,
-  overrides: Partial<IncomingMessage> = {}
-): IncomingMessage {
-  return makeMessage({
-    body,
-    hasMedia: true,
-    mediaType: "image",
-    ...overrides,
-  });
+export function makeAttachmentMessage(
+  text: string,
+  type: MediaType = "image"
+): Message {
+  const message = makeMessage({ text });
+  return {
+    ...message,
+    media: { message: message.ref, type, mimeType: "image/jpeg" },
+  };
 }
+
+export const makePhotoMessage = (text: string): Message =>
+  makeAttachmentMessage(text);
 
 export interface LogEntry {
   readonly level: LogLevel;
@@ -74,157 +81,86 @@ export function recordingLogger(): { log: Logger; entries: LogEntry[] } {
   };
 }
 
-export interface SentText {
-  readonly chatId: string;
-  readonly text: string;
-}
-
-export interface SentMedia {
-  readonly chatId: string;
-  readonly filePath: string;
-  readonly caption?: string;
-  readonly content: string;
-}
-
-export interface Reaction {
-  readonly messageId: string;
-  readonly emoji: string;
-}
-
-// A WhatsAppTransport with no library behind it: nothing here can reach
-// WhatsApp. It records what the app sends and lets a test deliver messages
-// as an adapter would.
-export class FakeTransport implements WhatsAppTransport {
-  readonly texts: SentText[] = [];
-  readonly media: SentMedia[] = [];
-  readonly reactions: Reaction[] = [];
+// The shared fake, plus what these tests need: media attached to a message a
+// test builds itself, dropped downloads, and the order of lifecycle calls.
+export class FakeTransport extends SharedFakeTransport {
   readonly events: string[] = [];
-  private handler?: (message: IncomingMessage) => Promise<void>;
-  private isCommand?: (body: string) => boolean;
-  private closeHandler?: (error: Error) => void;
-  private readonly downloads = new Map<string, DownloadedMedia>();
   downloadAttempts = 0;
-  private sendFailures = 0;
+  private stopping = false;
   private downloadFailures = 0;
+  private readonly attached = new Map<string, DownloadedMedia>();
+  private deliverTo?: (event: Inbound) => Promise<void>;
 
-  toChatId(phoneNumber: string): string {
-    return `${phoneNumber}@s.whatsapp.net`;
+  get texts(): { chatId: string; text: string }[] {
+    return this.sent.flatMap(({ chat, content }) =>
+      content.kind === "text" ? [{ chatId: chat.id, text: content.text }] : []
+    );
   }
 
-  async sendText(chatId: string, text: string): Promise<void> {
-    this.failIfScheduled();
-    this.texts.push({ chatId, text });
+  get images(): { chatId: string; caption?: string; content: string }[] {
+    return this.sent.flatMap(({ chat, content, payload }) =>
+      content.kind === "image"
+        ? [
+            {
+              chatId: chat.id,
+              caption: content.caption,
+              content: String(payload),
+            },
+          ]
+        : []
+    );
   }
 
-  async sendMedia(
-    chatId: string,
-    filePath: string,
-    caption?: string
-  ): Promise<void> {
-    this.failIfScheduled();
-    this.media.push({
-      chatId,
-      filePath,
-      caption,
-      content: (await readFile(filePath)).toString(),
-    });
+  get emojis(): { messageId: string; emoji: string }[] {
+    return this.reacted.map(({ ref, emoji }) => ({
+      messageId: ref.id,
+      emoji,
+    }));
   }
 
-  async sendSticker(): Promise<void> {
-    throw new Error("Not used by library bot");
+  override async start(sink: (event: Inbound) => Promise<void>): Promise<void> {
+    this.events.push("start");
+    this.deliverTo = sink;
+    await super.start(sink);
   }
 
-  async sendReaction(messageId: string, emoji: string): Promise<void> {
-    this.reactions.push({ messageId, emoji });
+  override async stopReceiving(): Promise<void> {
+    // stop() calls this too; only the caller's own calls are recorded.
+    if (!this.stopping) this.events.push("stopReceiving");
+    this.deliverTo = undefined;
+    await super.stopReceiving();
   }
 
-  async removeParticipant(): Promise<void> {
-    throw new Error("Not used by library bot");
-  }
-
-  async isGroupAdmin(): Promise<boolean> {
-    return false;
-  }
-
-  getSelfId(): string | null {
-    return OWNER_PHONE;
-  }
-
-  async getMediaInfo(messageId: string): Promise<MediaInfo | null> {
-    return this.downloads.get(messageId) ?? null;
-  }
-
-  async downloadMedia(messageId: string): Promise<DownloadedMedia | null> {
-    this.downloadAttempts++;
-    if (this.downloadFailures > 0) {
-      this.downloadFailures--;
-      throw new Error("connection closed");
-    }
-    return this.downloads.get(messageId) ?? null;
-  }
-
-  async connect(): Promise<void> {
-    this.events.push("connect");
-  }
-
-  onClose(handler: (error: Error) => void): void {
-    this.events.push("onClose");
-    this.closeHandler = handler;
-  }
-
-  // The session ends for good, as a revoked login does.
-  endSession(error: Error): void {
-    this.closeHandler?.(error);
-  }
-
-  onMessage(
-    handler: (message: IncomingMessage) => Promise<void>,
-    isCommand?: (body: string) => boolean
-  ): void {
-    this.events.push("onMessage");
-    this.handler = handler;
-    this.isCommand = isCommand;
-  }
-
-  async stopReceiving(): Promise<void> {
-    this.events.push("stopReceiving");
-    this.handler = undefined;
-  }
-
-  async disconnect(): Promise<void> {
-    this.events.push("disconnect");
+  override async stop(): Promise<void> {
+    this.events.push("stop");
+    this.stopping = true;
+    await super.stop();
+    this.stopping = false;
   }
 
   attachMedia(messageId: string, content: string): void {
-    this.downloads.set(messageId, {
-      buffer: Buffer.from(content),
-      sizeBytes: content.length,
+    this.attached.set(messageId, {
+      data: Buffer.from(content),
       mimeType: "image/jpeg",
     });
-  }
-
-  // The next `count` sends fail, as a dropped connection would make them.
-  failNextSends(count: number): void {
-    this.sendFailures = count;
   }
 
   failNextDownloads(count: number): void {
     this.downloadFailures = count;
   }
 
-  // Delivers `message` like an adapter: nothing is handled before
-  // onMessage registers a handler, or when the isCommand filter rejects it.
-  async deliver(message: IncomingMessage): Promise<void> {
-    if (!this.handler) return;
-    if (this.isCommand && !this.isCommand(message.body)) return;
-    await this.handler(message);
-  }
-
-  private failIfScheduled(): void {
-    if (this.sendFailures > 0) {
-      this.sendFailures--;
+  override async download(media: MediaRef): Promise<DownloadedMedia> {
+    this.downloadAttempts++;
+    if (this.downloadFailures > 0) {
+      this.downloadFailures--;
       throw new Error("connection closed");
     }
+    return this.attached.get(media.message.id) ?? super.download(media);
+  }
+
+  // Delivers a message the test built, keeping the ref it chose.
+  async deliver(message: Message): Promise<void> {
+    await this.deliverTo?.({ kind: "message", message });
   }
 }
 
@@ -384,7 +320,7 @@ export function makeWorld(): World {
     logs: entries,
     clock: new Date(2025, 2, 10, 9, 5),
     deps: {
-      sender: transport,
+      messaging: transport,
       attendance,
       photos,
       images,

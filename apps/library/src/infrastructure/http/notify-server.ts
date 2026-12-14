@@ -1,7 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
-import type { Logger, MessageSender } from "@bot-whatsapp/whatsapp";
+import type { Logger } from "@bot-whatsapp/whatsapp";
+import type { Messaging } from "../../application/ports/messaging";
+import { sendText } from "../../application/send";
 
-export type NotifySender = Pick<MessageSender, "toChatId" | "sendText">;
+export type NotifySender = Pick<Messaging, "send" | "parseChat">;
 
 const NOTIFY_PATH = "/send-message";
 
@@ -17,25 +19,11 @@ function tokenMatches(header: string | null, expected: string): boolean {
   return timingSafeEqual(provided, target);
 }
 
-const PHONE_NUMBER = /^\d{10,15}$/;
-const USER_JID = /^(\d{10,15})@(?:s\.whatsapp\.net|c\.us)$/;
-const GROUP_JID = /^\d+(?:-\d+)?@g\.us$/;
-
-function resolveChatId(
-  recipient: string,
-  toChatId: NotifySender["toChatId"]
-): string | null {
-  if (GROUP_JID.test(recipient)) {
-    return recipient;
-  }
-  const phone = PHONE_NUMBER.test(recipient)
-    ? recipient
-    : USER_JID.exec(recipient)?.[1];
-  return phone ? toChatId(phone) : null;
-}
+// Callers of this endpoint may still write the "<phone>@c.us" form.
+const LEGACY_SUFFIX = /@c\.us$/;
 
 // POST /send-message {"text": "...", "recipientNumber": "..."} sends a text
-// to a phone number, a user JID or a group JID, or to the owner when no
+// to a phone number or a chat id of the backend, or to the owner when no
 // recipient is given.
 export function createNotifyHandler(
   sender: NotifySender,
@@ -63,16 +51,16 @@ export function createNotifyHandler(
         ? (body as Record<string, unknown>)
         : {};
 
-    const chatId =
+    const chat =
       typeof recipientNumber === "string"
-        ? resolveChatId(recipientNumber, (phone) => sender.toChatId(phone))
+        ? sender.parseChat(recipientNumber.replace(LEGACY_SUFFIX, ""))
         : null;
-    if (typeof text !== "string" || text.length === 0 || chatId === null) {
+    if (typeof text !== "string" || text.length === 0 || chat === null) {
       return reply(400, { status: "invalid request" });
     }
 
     try {
-      await sender.sendText(chatId, text);
+      await sendText(sender, chat, text);
       return reply(200, { status: "sent" });
     } catch (error) {
       log("error", "Could not send the requested message", {

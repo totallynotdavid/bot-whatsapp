@@ -6,6 +6,7 @@ import {
   type SentRecord,
   type TransportTestDriver,
 } from "@bot-whatsapp/transport/testing";
+import { describe, expect, test } from "vitest";
 import { BaileysAdapter } from "../src/adapter";
 import { MessageStore } from "../src/message-store";
 import { ReconnectingBaileysSocket } from "../src/reconnecting-socket";
@@ -136,3 +137,24 @@ function createDriver(): TransportTestDriver {
 }
 
 describeTransportContract("baileys", createDriver);
+
+describe("parseChat", () => {
+  const parse = (input: string) =>
+    createDriver().transport.parseChat(input)?.id;
+
+  test.each([
+    ["+51 988 888-888", toJid("51988888888")],
+    [toJid("51988888888"), toJid("51988888888")],
+    [GROUP, GROUP],
+    ["51988888888-1600000000@g.us", "51988888888-1600000000@g.us"],
+  ])("reads %j as a chat", (input, id) => {
+    expect(parse(input)).toBe(id);
+  });
+
+  test.each(["51988888888@broadcast", "team", "12345", ""])(
+    "rejects %j",
+    (input) => {
+      expect(parse(input)).toBeUndefined();
+    }
+  );
+});

@@ -23,11 +23,11 @@ async function statusReply(
   expectedOutcome = "completed"
 ): Promise<string | undefined> {
   const outcome = await createStatusCommand(world.deps).run(
-    makeMessage({ body: "!estado" })
+    makeMessage({ text: "!estado" })
   );
   expect(outcome).toBe(expectedOutcome);
   expect(
-    world.transport.texts.every((sent) => sent.chatId === GROUP_CHAT)
+    world.transport.texts.every((sent) => sent.chatId === GROUP_CHAT.id)
   ).toBe(true);
   return world.transport.texts.at(-1)?.text;
 }

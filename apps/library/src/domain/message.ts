@@ -1,4 +1,9 @@
-export type { IncomingMessage as Message } from "@bot-whatsapp/whatsapp";
+import type { Message as Received } from "@bot-whatsapp/transport";
+
+export interface Message extends Received {
+  // The number librarians are registered under.
+  readonly senderPhone: string;
+}
 
 export interface ParsedCommand {
   readonly name: string;

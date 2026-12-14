@@ -2,7 +2,13 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { start, stop } from "../src/bootstrap/lifecycle";
-import { FakeTransport, OWNER_PHONE, recordingLogger } from "./fixtures";
+import type { Message } from "../src/domain/message";
+import {
+  FakeTransport,
+  makeMessage,
+  OWNER_PHONE,
+  recordingLogger,
+} from "./fixtures";
 
 const noShutdown = async (): Promise<void> => {};
 
@@ -11,8 +17,10 @@ function makeTargets() {
   const order = transport.events;
   const targets = {
     transport,
-    sender: transport,
-    handler: { handle: async () => {}, isCommand: () => true },
+    handler: {
+      handle: async (_message: Message) => {},
+      isCommand: () => true,
+    },
     notifyServer: {
       start: () => {
         order.push("server start");
@@ -33,25 +41,38 @@ function makeTargets() {
 }
 
 describe("start", () => {
-  test("listens before it connects, then serves and tells the owner", async () => {
+  test("connects, then serves and tells the owner", async () => {
     const { transport, targets, log } = makeTargets();
 
     await start(targets, log, noShutdown);
 
-    expect(transport.events).toEqual([
-      "onClose",
-      "onMessage",
-      "connect",
-      "server start",
-    ]);
+    expect(transport.events).toEqual(["start", "server start"]);
     expect(transport.texts).toEqual([
-      { chatId: `${OWNER_PHONE}@s.whatsapp.net`, text: "[INICIO]" },
+      { chatId: OWNER_PHONE, text: "[INICIO]" },
     ]);
+  });
+
+  test("names a sender by phone, asking the contacts when the message has none", async () => {
+    const { transport, targets, log } = makeTargets();
+    const phones: string[] = [];
+    targets.handler.handle = async (message) => {
+      phones.push(message.senderPhone);
+    };
+    Object.assign(transport, {
+      contacts: { phoneOf: async () => "51977777777" },
+    });
+    await start(targets, log, noShutdown);
+
+    await transport.deliver(
+      makeMessage({ text: "!estado", sender: { id: "opaque-1" } })
+    );
+
+    expect(phones).toEqual(["51977777777"]);
   });
 
   test("starts even when the owner cannot be notified", async () => {
     const { transport, targets, log, entries } = makeTargets();
-    transport.failNextSends(1);
+    transport.failNextSend("transient", "connection closed");
 
     await expect(start(targets, log, noShutdown)).resolves.toBeUndefined();
 
@@ -61,7 +82,7 @@ describe("start", () => {
 
   test("does not open the notify server when the connection fails", async () => {
     const { transport, targets, log } = makeTargets();
-    transport.connect = async () => {
+    transport.start = async () => {
       throw new Error("logged out");
     };
 
@@ -81,7 +102,7 @@ describe("stop", () => {
       "stopReceiving",
       "server stop",
       "db close",
-      "disconnect",
+      "stop",
     ]);
   });
 
@@ -93,11 +114,7 @@ describe("stop", () => {
 
     await stop(targets, log);
 
-    expect(transport.events).toEqual([
-      "stopReceiving",
-      "db close",
-      "disconnect",
-    ]);
+    expect(transport.events).toEqual(["stopReceiving", "db close", "stop"]);
     expect(entries).toContainEqual({
       level: "error",
       message: "Shutdown step failed",
@@ -120,7 +137,7 @@ function runUntilExit(...triggers: string[]) {
 }
 
 describe("shutting down", () => {
-  const SHUTDOWN_EVENTS = ["stopReceiving", "disconnect"];
+  const SHUTDOWN_EVENTS = ["stopReceiving", "stop"];
 
   test("a session the transport ends for good is logged", () => {
     const result = runUntilExit("close");

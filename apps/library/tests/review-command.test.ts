@@ -24,7 +24,7 @@ function seedOpening(
 }
 
 const run = (world: World) =>
-  createReviewCommand(world.deps).run(makeMessage({ body: "!revisar" }));
+  createReviewCommand(world.deps).run(makeMessage({ text: "!revisar" }));
 
 describe("!revisar", () => {
   test("sends each of today's opening photos, in order, captioned with who and when", async () => {
@@ -47,16 +47,14 @@ describe("!revisar", () => {
 
     await run(world);
 
-    expect(
-      world.transport.media.map(({ chatId, caption, content }) => ({
-        chatId,
-        caption,
-        content,
-      }))
-    ).toEqual([
-      { chatId: GROUP_CHAT, caption: "Ana Pérez: 8:05 AM", content: "photo-a" },
+    expect(world.transport.images).toEqual([
       {
-        chatId: GROUP_CHAT,
+        chatId: GROUP_CHAT.id,
+        caption: "Ana Pérez: 8:05 AM",
+        content: "photo-a",
+      },
+      {
+        chatId: GROUP_CHAT.id,
         caption: "Luis Gómez: 3:30 PM",
         content: "photo-b",
       },
@@ -103,7 +101,7 @@ describe("!revisar", () => {
 
     await run(world);
 
-    expect(world.transport.media.map((sent) => sent.content)).toEqual([
+    expect(world.transport.images.map((sent) => sent.content)).toEqual([
       "today",
     ]);
   });
@@ -114,9 +112,9 @@ describe("!revisar", () => {
     expect(await run(world)).toBe("completed");
 
     expect(world.transport.texts).toEqual([
-      { chatId: GROUP_CHAT, text: "Hoy nadie abrió la biblioteca." },
+      { chatId: GROUP_CHAT.id, text: "Hoy nadie abrió la biblioteca." },
     ]);
-    expect(world.transport.media).toEqual([]);
+    expect(world.transport.images).toEqual([]);
   });
 
   test("captions with the number when the opener is not a known librarian", async () => {
@@ -130,7 +128,7 @@ describe("!revisar", () => {
 
     await run(world);
 
-    expect(world.transport.media[0]?.caption).toBe(
+    expect(world.transport.images[0]?.caption).toBe(
       `${LIBRARIAN_PHONE}: 8:05 AM`
     );
   });
@@ -142,7 +140,7 @@ describe("!revisar", () => {
     expect(await run(world)).toBe("failed");
 
     expect(world.transport.texts).toEqual([
-      { chatId: GROUP_CHAT, text: "Hubo un error al obtener las imágenes." },
+      { chatId: GROUP_CHAT.id, text: "Hubo un error al obtener las imágenes." },
     ]);
   });
 
@@ -166,13 +164,13 @@ describe("!revisar", () => {
     const outcome = await run(world);
 
     expect(outcome).toBe("failed");
-    expect(world.transport.media.map((sent) => sent.content)).toEqual([
+    expect(world.transport.images.map((sent) => sent.content)).toEqual([
       "photo-a",
       "photo-c",
     ]);
     expect(world.transport.texts).toEqual([
       {
-        chatId: GROUP_CHAT,
+        chatId: GROUP_CHAT.id,
         text: "No se pudieron enviar estas fotos:\n- Ana Pérez: 9:30 AM",
       },
     ]);
@@ -192,12 +190,12 @@ describe("!revisar", () => {
     world.images.contents.set("https://files.example/b.jpg", "photo-b");
     seedOpening(world, new Date(2025, 2, 10, 8), "https://files.example/a.jpg");
     seedOpening(world, new Date(2025, 2, 10, 9), "https://files.example/b.jpg");
-    world.transport.failNextSends(1);
+    world.transport.failNextSend("transient");
 
     const outcome = await run(world);
 
     expect(outcome).toBe("failed");
-    expect(world.transport.media.map((sent) => sent.content)).toEqual([
+    expect(world.transport.images.map((sent) => sent.content)).toEqual([
       "photo-b",
     ]);
     expect(world.images.disposed).toHaveLength(2);
@@ -215,7 +213,7 @@ describe("!revisar", () => {
     const outcome = await run(world);
 
     expect(outcome).toBe("completed");
-    expect(world.transport.media[0]?.caption).toBe(
+    expect(world.transport.images[0]?.caption).toBe(
       `${LIBRARIAN_PHONE}: 8:00 AM`
     );
   });

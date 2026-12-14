@@ -33,6 +33,7 @@
       "name": "@bot-whatsapp/library",
       "version": "0.2.0",
       "dependencies": {
+        "@bot-whatsapp/transport": "workspace:*",
         "@bot-whatsapp/whatsapp": "workspace:*",
         "@bot-whatsapp/whatsapp-baileys": "workspace:*",
         "zod": "^4.6.7",

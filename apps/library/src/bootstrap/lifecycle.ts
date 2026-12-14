@@ -1,22 +1,22 @@
-import type { Logger, WhatsAppTransport } from "@bot-whatsapp/whatsapp";
+import type { Inbound, Transport } from "@bot-whatsapp/transport";
+import type { Logger } from "@bot-whatsapp/whatsapp";
 import type { MessageHandler } from "../application/handlers/message-handler";
-import type { ReplySender } from "../application/ports/reply-sender";
+import { sendText } from "../application/send";
 import { MESSAGES } from "../i18n/es";
 import type { NotifyServer } from "../infrastructure/http/notify-server";
 
 export interface StartTargets {
   readonly transport: Pick<
-    WhatsAppTransport,
-    "onMessage" | "onClose" | "connect"
+    Transport,
+    "start" | "send" | "parseChat" | "contacts"
   >;
-  readonly sender: Pick<ReplySender, "toChatId" | "sendText">;
   readonly handler: Pick<MessageHandler, "handle" | "isCommand">;
   readonly notifyServer: Pick<NotifyServer, "start">;
   readonly ownerPhone: string;
 }
 
 export interface ShutdownTargets {
-  readonly transport: Pick<WhatsAppTransport, "stopReceiving" | "disconnect">;
+  readonly transport: Pick<Transport, "stopReceiving" | "stop">;
   readonly notifyServer: Pick<NotifyServer, "stop">;
   readonly db: { close(): void };
 }
@@ -27,18 +27,9 @@ export async function start(
   shutdown: Shutdown,
   options: { startNotifyServer?: boolean; notifyStart?: boolean } = {}
 ): Promise<void> {
-  targets.transport.onClose((error) => {
-    log("error", "WhatsApp session ended; exiting", { error: error.message });
-    void shutdown(1);
-  });
-
-  // Registered before connect() so no message can arrive before anything is
-  // listening for it.
-  targets.transport.onMessage(
-    (message) => targets.handler.handle(message),
-    (body) => targets.handler.isCommand(body)
+  await targets.transport.start((event) =>
+    receive(targets, log, shutdown, event)
   );
-  await targets.transport.connect();
 
   if (options.startNotifyServer ?? true) {
     targets.notifyServer.start();
@@ -47,14 +38,43 @@ export async function start(
 
   if (options.notifyStart ?? true) {
     // The owner learns of a restart, but a failed notice must not stop the bot.
-    await targets.sender
-      .sendText(targets.sender.toChatId(targets.ownerPhone), MESSAGES.started)
-      .catch((error: unknown) => {
-        log("warn", "Could not notify the owner of the start", {
-          error: error instanceof Error ? error.message : String(error),
-        });
+    await notifyOwner(targets).catch((error: unknown) => {
+      log("warn", "Could not notify the owner of the start", {
+        error: error instanceof Error ? error.message : String(error),
       });
+    });
   }
+}
+
+async function notifyOwner(targets: StartTargets): Promise<void> {
+  const chat = targets.transport.parseChat(targets.ownerPhone);
+  if (!chat) throw new Error("The owner phone is not a valid address");
+  await sendText(targets.transport, chat, MESSAGES.started);
+}
+
+async function receive(
+  targets: StartTargets,
+  log: Logger,
+  shutdown: Shutdown,
+  event: Inbound
+): Promise<void> {
+  if (event.kind === "session" && event.state === "ended") {
+    log("error", "WhatsApp session ended; exiting", { error: event.reason });
+    void shutdown(1);
+    return;
+  }
+  if (event.kind !== "message") return;
+
+  const { message } = event;
+  // Only commands are worth a phone lookup.
+  if (!targets.handler.isCommand(message.text)) return;
+
+  const { sender, chat } = message;
+  const senderPhone =
+    sender.phone ??
+    (await targets.transport.contacts?.phoneOf(sender, chat)) ??
+    sender.id;
+  await targets.handler.handle({ ...message, senderPhone });
 }
 
 export async function stop(
@@ -67,7 +87,7 @@ export async function stop(
     ["whatsapp receiver", () => targets.transport.stopReceiving()],
     ["notify server", () => targets.notifyServer.stop()],
     ["database", () => targets.db.close()],
-    ["whatsapp transport", () => targets.transport.disconnect()],
+    ["whatsapp transport", () => targets.transport.stop()],
   ];
 
   for (const [name, step] of steps) {

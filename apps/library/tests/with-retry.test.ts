@@ -9,7 +9,9 @@ import {
   FakeAttendanceStore,
   FakeImageDownloader,
   FakeTransport,
+  GROUP_CHAT,
   LIBRARIAN_PHONE,
+  makePhotoMessage,
 } from "./fixtures";
 
 const noSleep = { sleep: async () => {} };
@@ -133,36 +135,37 @@ describe("retryingMediaDownloads", () => {
     const transport = new FakeTransport();
     transport.attachMedia("msg-1", "jpeg-bytes");
     transport.failNextDownloads(2);
-    const sender = retryingMediaDownloads(transport, noSleep);
+    const messaging = retryingMediaDownloads(transport, noSleep);
 
-    const media = await sender.downloadMedia("msg-1");
+    const media = await messaging.download(makePhotoMessage("!abierto").media!);
 
-    expect(media?.buffer.toString()).toBe("jpeg-bytes");
+    expect(media.data.toString()).toBe("jpeg-bytes");
     expect(transport.downloadAttempts).toBe(3);
   });
 
   test("sends once: a send that fails may have been delivered", async () => {
     const transport = new FakeTransport();
-    const sender = retryingMediaDownloads(transport, noSleep);
-    transport.failNextSends(1);
+    const messaging = retryingMediaDownloads(transport, noSleep);
+    transport.failNextSend("ambiguous");
 
-    await expect(sender.sendText("chat", "hola")).rejects.toThrow(
-      "connection closed"
-    );
-    await sender.sendText("chat", "hola otra vez");
+    const outcome = await messaging.send(GROUP_CHAT, {
+      kind: "text",
+      text: "hola",
+    });
 
-    expect(transport.texts).toEqual([
-      { chatId: "chat", text: "hola otra vez" },
-    ]);
+    expect(outcome.kind).toBe("ambiguous");
+    expect(transport.texts).toEqual([]);
   });
 
-  test("passes reactions and chat ids straight through", async () => {
+  test("passes reactions and chat addresses straight through", async () => {
     const transport = new FakeTransport();
-    const sender = retryingMediaDownloads(transport, noSleep);
+    const messaging = retryingMediaDownloads(transport, noSleep);
 
-    await sender.sendReaction("msg-1", "✅");
+    await messaging.reactions?.react(makePhotoMessage("!abierto").ref, "✅");
 
-    expect(transport.reactions).toEqual([{ messageId: "msg-1", emoji: "✅" }]);
-    expect(sender.toChatId("51999999999")).toBe("51999999999@s.whatsapp.net");
+    expect(transport.emojis).toEqual([{ messageId: "msg-1", emoji: "✅" }]);
+    expect(messaging.parseChat("51999999999")).toEqual(
+      transport.directChat("51999999999")
+    );
   });
 });
