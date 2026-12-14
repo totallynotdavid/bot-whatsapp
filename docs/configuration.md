@@ -1,0 +1,44 @@
+# Configuration
+
+Both apps validate environment variables at startup with `zod`
+(`src/config/schema.ts`). Bun loads `.env` from the app directory. Only
+`OWNER_PHONE` is required. Omit optional variables instead of setting empty
+values.
+
+## Community bot (`apps/community`)
+
+See [`apps/community/.env.example`](../apps/community/.env.example).
+
+| Variable              | Default                   | Description                                                         |
+| --------------------- | ------------------------- | ------------------------------------------------------------------- |
+| `OWNER_PHONE`         | required                  | Owner WhatsApp number, 10 to 15 digits (for example `51999999999`). |
+| `COMMAND_PREFIX`      | `/`                       | Command prefix, 1 to 3 characters.                                  |
+| `DB_PATH`             | `./data/community.sqlite` | SQLite database file path (or `:memory:`).                          |
+| `BAILEYS_AUTH_DIR`    | `.baileys_auth`           | Directory holding Baileys session credentials.                      |
+| `MAX_CONCURRENT_JOBS` | `4`                       | Maximum concurrent sticker conversions (`1` to `32`).               |
+| `TTS_API_URL`         | none                      | OpenAI-compatible `/audio/speech` URL. Enables `/say`.              |
+| `TTS_API_KEY`         | none                      | Optional Bearer token sent to `TTS_API_URL`.                        |
+| `TTS_MODEL`           | `gpt-4o-mini-tts`         | Model passed in TTS requests.                                       |
+| `TTS_VOICE`           | `alloy`                   | Default voice used by `/say`.                                       |
+| `NODE_ENV`            | `production`              | `development`, `production`, or `test`.                             |
+| `LOG_LEVEL`           | `info`                    | `debug`, `info`, `warn`, or `error`.                                |
+
+Without `TTS_API_URL`, `/say` replies
+`"El comando /say no está disponible en este momento."`.
+
+## Library bot (`apps/library`)
+
+See [`apps/library/.env.example`](../apps/library/.env.example).
+
+| Variable           | Default                 | Description                                                     |
+| ------------------ | ----------------------- | --------------------------------------------------------------- |
+| `OWNER_PHONE`      | required                | Owner WhatsApp number, 10 to 15 digits.                         |
+| `COMMAND_PREFIX`   | `!`                     | Command prefix, 1 to 3 characters.                              |
+| `DB_PATH`          | `./data/library.sqlite` | SQLite database file path (`library_attendance`, `librarians`). |
+| `PHOTOS_DIR`       | `./data/library-photos` | Local directory storing attendance photos per librarian.        |
+| `BAILEYS_AUTH_DIR` | `.baileys_auth`         | Directory holding Baileys session credentials.                  |
+| `HTTP_HOST`        | `127.0.0.1`             | Listen host for `POST /send-message`.                           |
+| `HTTP_PORT`        | `6000`                  | Listen port for `POST /send-message`.                           |
+| `NOTIFY_TOKEN`     | none                    | Optional Bearer token required for `POST /send-message`.        |
+| `NODE_ENV`         | `production`            | `development`, `production`, or `test`.                         |
+| `LOG_LEVEL`        | `info`                  | `debug`, `info`, `warn`, or `error`.                            |

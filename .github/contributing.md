@@ -1,7 +1,7 @@
 # Contributing
 
-This covers how to set up the workspace, check a change and add a command or a
-job. [Architecture](../apps/whatsapp-bot/docs/architecture.md) is the code map.
+This covers how to set up the workspace, check a change, and add a command.
+[Architecture](../docs/architecture.md) is the code map.
 
 ## Set up
 
@@ -12,51 +12,53 @@ mise install
 bun install --frozen-lockfile
 ```
 
-`mise install` installs Bun, ffmpeg and the other tools at the versions in
-`mise.toml`. Some tests convert real media with ffmpeg.
+`mise install` installs Bun, Node, and `ffmpeg` at the versions in `mise.toml`.
+Media tests invoke `ffmpeg` and `ffprobe` directly.
 
 ## Check a change
 
-Run these from the repo root. They cover every app and package.
+Run these from the repository root:
 
-| Command                         | Description                                               |
-| ------------------------------- | --------------------------------------------------------- |
-| `bun install --frozen-lockfile` | Installs from `bun.lock` without resolving.               |
-| `bun run fix`                   | Applies safe oxlint fixes and formats with oxfmt.         |
-| `bun run lint`                  | Checks oxlint (warnings are errors) and oxfmt. No writes. |
-| `bun run typecheck`             | Runs `tsc --noEmit` in every package.                     |
-| `bun run test`                  | Runs the tests with vitest.                               |
-| `bun run check`                 | Runs lint, typecheck and test. No writes.                 |
+| Command                         | Does                                                  |
+| ------------------------------- | ----------------------------------------------------- |
+| `bun install --frozen-lockfile` | Installs dependencies from `bun.lock`.                |
+| `bun run fix`                   | Applies safe `oxlint` fixes and formats with `oxfmt`. |
+| `bun run lint`                  | Checks `oxlint` (warnings as errors) and `oxfmt`.     |
+| `bun run typecheck`             | Runs `tsc --noEmit` across every app and package.     |
+| `bun run test`                  | Runs the Vitest test suite via Bun.                   |
+| `bun run check`                 | Runs `lint`, `typecheck`, and `test` without writes.  |
 
-Use `bun run test`. `bun test` is Bun's own runner and fails on these files.
+Use `bun run test`. Running `bun test` directly fails on Vitest files.
 
-CI runs on pull requests and on pushes to `master`, on Linux
-([`ci.yml`](workflows/ci.yml)). It installs the tools in `mise.toml`, runs
-`bun install --frozen-lockfile`, then `bun run check`.
+CI runs on pull requests and pushes to `master` on Linux
+([`ci.yml`](workflows/ci.yml)). It installs tools from `mise.toml`, runs
+`bun install --frozen-lockfile`, and runs `bun run check`.
 
 ## Tests
 
-Tests live in each package's `tests/`. The bots' tests use fakes for the ports
-and run the real repositories over `FakePostgres` (`tests/fixtures.ts`). They
-need no Redis, Chrome or WhatsApp session. Nothing in the suite talks to the
-WhatsApp session, BullMQ over a real Redis, Chromium, Spotify, Anna's Archive or
-Imgur.
+Tests live in each package and app under `tests/`. They run real SQLite
+repositories in memory (`openDatabase(":memory:")`) and use `FakeTransport`
+instead of connecting to WhatsApp.
 
-The transport packages carry contract tests that fake the underlying library at
-its boundary. See
-[architecture.md](../apps/whatsapp-bot/docs/architecture.md#whatsapp-transport).
+The transport packages run a shared contract test suite
+(`packages/whatsapp/src/testing.ts`) against both `FakeTransport` and
+`BaileysTransport` (with a mocked socket).
 
 ## Add a command
 
-1. Create `apps/whatsapp-bot/src/application/commands/my-command.ts`:
+1. Create a command class in `apps/community/src/application/commands/`:
 
    ```typescript
    import { BaseCommand } from "./base-command";
-   import type { CommandContext, CommandResult } from "../../domain/command";
+   import type {
+     CommandMetadata,
+     CommandContext,
+     CommandResult,
+   } from "../../domain/command";
    import { Rank } from "../../domain/user";
 
    export class MyCommand extends BaseCommand {
-     readonly metadata = {
+     readonly metadata: CommandMetadata = {
        name: "mycommand",
        aliases: [],
        minRank: Rank.REGULAR,
@@ -70,37 +72,18 @@ its boundary. See
    }
    ```
 
-2. Add `new MyCommand()` to the list in `createCommands`
-   (`apps/whatsapp-bot/src/application/commands/index.ts`).
-3. Write a test in `apps/whatsapp-bot/tests/my-command.test.ts`.
-4. Run `bun run check`.
+2. Register it in `createCommands`
+   (`apps/community/src/application/commands/index.ts`). If it belongs to a
+   feature toggle, register its key and command name in
+   `apps/community/src/application/features.ts`.
+3. Write tests in `apps/community/tests/` and run `bun run check`.
 
-A command that needs a dependency takes it in its constructor, typed with only
-what it uses, for example `Pick<CommandDeps, "sender">`, so its test builds only
-that. `createCommands` passes the whole `deps` object (`new SayCommand(deps)`).
-If the dependency does not exist, add a port in `src/application/ports/`,
-implement it in `src/infrastructure/`, and add it to `CommandDeps`
-(`src/application/command-deps.ts`) and to `src/bootstrap/container.ts`.
-
-Set `minRank` in the metadata. A command with `minRank: Rank.REGULAR` answers in
-a group only when the group is registered and active. Set
-`requiresActiveGroup: false` to skip that check, as `/kick` and `/subscription`
-do. Reply texts live in `src/i18n/es.ts`.
-
-## Add a job
-
-Use a job for work that takes longer than a reply should wait. A job is one
-definition in `src/infrastructure/queue/jobs/`, a payload schema and a name in
-`src/domain/job.ts`, and an entry in the `JobQueues` call in
-`src/bootstrap/container.ts`. The definition sets the worker's concurrency,
-timeout and attempts.
-[How it works](../apps/whatsapp-bot/docs/how-it-works.md#jobs) describes the
-pipeline. `SpotifyCommand` and `spotifyJob` are a short example.
+Commands declare only the dependencies they need using `Pick<CommandDeps, ...>`.
+User-facing Spanish strings live in `apps/community/src/i18n/es.ts`.
 
 ## Debug
 
-Logs are JSON lines on stdout, with timestamp and level. From
-`apps/whatsapp-bot`:
+Logs are JSON lines written to stdout. From `apps/community` or `apps/library`:
 
 ```bash
 LOG_LEVEL=debug bun start
