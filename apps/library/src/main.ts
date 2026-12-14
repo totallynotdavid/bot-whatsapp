@@ -1,6 +1,7 @@
+import { setupGracefulShutdown } from "@bot-whatsapp/core";
 import type { FakeTransport } from "@bot-whatsapp/transport/fake";
 import { runRepl } from "@bot-whatsapp/transport/repl";
-import { stop, setupGracefulShutdown } from "./bootstrap/lifecycle";
+import { stop } from "./bootstrap/lifecycle";
 import { run } from "./bootstrap/run";
 
 try {
@@ -12,6 +13,7 @@ try {
       transport: container.transport as FakeTransport,
       defaultPhone: container.ownerPhone,
       isGroup: true,
+      settle: () => container.bot.idle(),
     });
     await stop(container, log);
   } else {

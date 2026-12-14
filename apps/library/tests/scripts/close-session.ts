@@ -1,4 +1,4 @@
-import { setupGracefulShutdown } from "../../src/bootstrap/lifecycle";
+import { setupGracefulShutdown } from "@bot-whatsapp/core";
 import { run } from "../../src/bootstrap/run";
 import { FakeTransport, OWNER_PHONE } from "../fixtures";
 

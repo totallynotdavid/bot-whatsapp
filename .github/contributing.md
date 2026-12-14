@@ -41,7 +41,7 @@ repositories in memory (`openDatabase(":memory:")`) and use `FakeTransport`
 instead of connecting to WhatsApp.
 
 The transport packages run a shared contract test suite
-(`packages/whatsapp/src/testing.ts`) against both `FakeTransport` and
+(`packages/transport/src/testing.ts`) against both `FakeTransport` and
 `BaileysTransport` (with a mocked socket).
 
 ## Add a command

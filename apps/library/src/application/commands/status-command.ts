@@ -1,13 +1,12 @@
+import { text, type Command, type Result } from "@bot-whatsapp/core";
 import { isOpen } from "../../domain/attendance";
-import type { Command, CommandReply } from "../../domain/command";
 import { libraryOpenBy, MESSAGES } from "../../i18n/es";
 import type { CommandDeps } from "../command-deps";
-import { sendText } from "../send";
 
 export function createStatusCommand(deps: CommandDeps): Command {
-  const { messaging, attendance, log } = deps;
+  const { attendance, log } = deps;
 
-  async function describe(): Promise<CommandReply> {
+  async function describe(): Promise<Result> {
     try {
       const [opening, closing] = await Promise.all([
         attendance.latest("open"),
@@ -15,7 +14,7 @@ export function createStatusCommand(deps: CommandDeps): Command {
       ]);
 
       if (!opening || !isOpen(opening, closing)) {
-        return { text: MESSAGES.libraryClosed, outcome: "completed" };
+        return { replies: [text(MESSAGES.libraryClosed)] };
       }
 
       const name = await attendance
@@ -28,23 +27,15 @@ export function createStatusCommand(deps: CommandDeps): Command {
         });
 
       return {
-        text: name ? libraryOpenBy(name) : MESSAGES.libraryOpen,
-        outcome: "completed",
+        replies: [text(name ? libraryOpenBy(name) : MESSAGES.libraryOpen)],
       };
     } catch (error) {
       log("error", "Could not read the library status", {
         error: error instanceof Error ? error.message : String(error),
       });
-      return { text: MESSAGES.statusFailed, outcome: "failed" };
+      return { replies: [text(MESSAGES.statusFailed)], failed: true };
     }
   }
 
-  return {
-    name: "estado",
-    async run(message) {
-      const { text, outcome } = await describe();
-      await sendText(messaging, message.chat, text);
-      return outcome;
-    },
-  };
+  return { name: "estado", run: describe };
 }

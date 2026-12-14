@@ -12,6 +12,8 @@ export interface ReplOptions {
   readonly input?: Readable;
   readonly output?: Writable;
   readonly settleMs?: number;
+  // Waits for the bot to finish a line, instead of the fixed delay.
+  readonly settle?: () => Promise<void>;
 }
 
 function describeAction(action: FakeAction): string {
@@ -107,7 +109,9 @@ export async function runRepl(options: ReplOptions): Promise<void> {
         senderName: "REPL",
         text: line,
       });
-      if (settleMs > 0) {
+      if (options.settle) {
+        await options.settle();
+      } else if (settleMs > 0) {
         await new Promise((resolve) => setTimeout(resolve, settleMs));
       }
       printActions();

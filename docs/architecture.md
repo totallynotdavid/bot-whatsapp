@@ -10,6 +10,7 @@ lint and test workflows.
 | --------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `packages/transport`        | The transport contract, its in-memory fake, the `--repl` loop and the shared contract tests.         |
 | `packages/whatsapp-baileys` | The Baileys transport, with SQLite message persistence (`baileys_messages`).                         |
+| `packages/core`             | Command dispatch, received-message dedupe, the persistent send queue and shutdown.                   |
 | `packages/whatsapp`         | Logger, SQLite helper, feature registry, moderation guard, media converter and queue.                |
 | `apps/community`            | Community WhatsApp bot (`/sticker`, `/say`, `/tex`, `/kick`, `/warn`, `/features`, group gating).    |
 | `apps/library`              | Library attendance WhatsApp bot (`!abierto`, `!cerrado`, `!estado`, `!revisar`, HTTP notify server). |
@@ -62,6 +63,27 @@ failing error's class, because its context objects hold ids and message content.
 `packages/whatsapp-baileys/src/message-store.ts` caches recent messages in the
 `baileys_messages` SQLite table (up to 2000 rows, preserving binary `Uint8Array`
 keys) so reactions, quotes, and downloads work across process restarts.
+
+## Core
+
+[`Bot`](../packages/core/src/bot.ts) runs one channel: a transport, the commands
+of its modules and its outbox. `apps/library` runs on it. `apps/community` still
+has its own processor and executor.
+
+- A command returns replies and never sends. `hooks` hold what an app decides
+  around every command: which messages it hears, who may run what, and what it
+  records.
+- A message runs a command once. The bot records the message before the command
+  starts, so a crash mid-command loses that command instead of repeating it.
+- Every send goes through the [outbox](../packages/core/src/outbox.ts). Rows
+  survive a restart, and one chat's rows leave in order. A transient failure is
+  retried after 5 s, 30 s, 2 min and 10 min. An ambiguous one is retried once,
+  because the message may already have arrived. On a final failure the outbox
+  queues the request's `fallback`.
+- A transport with a reply window refuses free-form sends to a chat that has not
+  written within it.
+- `drain()` stops intake and finishes running commands. Sends that must wait,
+  and sends made afterwards, stay queued for the next start.
 
 ## Ports in `apps/community`
 

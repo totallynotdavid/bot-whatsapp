@@ -1,3 +1,4 @@
+import type { Shutdown } from "@bot-whatsapp/core";
 import { createLogger, type Logger } from "@bot-whatsapp/whatsapp";
 import { loadConfig } from "../config";
 import {
@@ -5,7 +6,7 @@ import {
   type Container,
   type ContainerOverrides,
 } from "./container";
-import { createShutdown, start, type Shutdown } from "./lifecycle";
+import { createShutdown, start } from "./lifecycle";
 
 export interface RunOptions extends ContainerOverrides {
   readonly env?: Record<string, string | undefined>;

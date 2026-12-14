@@ -7,6 +7,7 @@ import {
 import { loadConfig } from "../src/config";
 import {
   FakeTransport,
+  makeMessage,
   makePhotoMessage,
   OWNER_PHONE,
   recordingLogger,
@@ -86,19 +87,25 @@ describe("buildContainer", () => {
     dbs.push(container.db);
     transport.attachMedia("msg-1", "jpeg-bytes");
     transport.failNextDownloads(1);
+    await container.bot.start(() => {});
 
-    await container.handler.handle(makePhotoMessage("!abierto"));
+    await transport.deliver(makePhotoMessage("!abierto"));
+    await container.bot.idle();
 
     expect(transport.downloadAttempts).toBe(2);
     expect(transport.texts[0]?.text).toContain("se ha abierto");
   });
 
-  test("builds a handler for the configured prefix", async () => {
-    const { build } = setup({ COMMAND_PREFIX: "#" });
+  test("builds a bot for the configured prefix", async () => {
+    const { build, transport } = setup({ COMMAND_PREFIX: "#" });
     const container = await build();
     dbs.push(container.db);
+    await container.bot.start(() => {});
 
-    expect(container.handler.isCommand("#estado")).toBe(true);
-    expect(container.handler.isCommand("!estado")).toBe(false);
+    await transport.deliver(makeMessage({ id: "a", text: "!estado" }));
+    await transport.deliver(makeMessage({ id: "b", text: "#estado" }));
+    await container.bot.idle();
+
+    expect(transport.texts).toHaveLength(1);
   });
 });

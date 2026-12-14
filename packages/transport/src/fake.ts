@@ -35,6 +35,7 @@ export interface FakeOptions {
   readonly channel?: string;
   readonly without?: readonly Capability[];
   readonly accepts?: readonly OutgoingKind[];
+  readonly replyWindowHours?: number;
 }
 
 export interface FakeInput {
@@ -80,6 +81,7 @@ export type FakeAction =
 export class FakeTransport implements Transport {
   readonly channel: string;
   readonly accepts: ReadonlySet<OutgoingKind>;
+  readonly replyWindowHours?: number;
 
   readonly reactions?: Reactions;
   readonly groups?: GroupAdmin;
@@ -105,6 +107,7 @@ export class FakeTransport implements Transport {
   constructor(options: FakeOptions = {}) {
     this.channel = options.channel ?? "fake";
     this.accepts = new Set(options.accepts ?? ALL_KINDS);
+    this.replyWindowHours = options.replyWindowHours;
     const has = (capability: Capability) =>
       !options.without?.includes(capability);
 
@@ -229,17 +232,27 @@ export class FakeTransport implements Transport {
       },
     };
 
-    const run = this.sink({
+    await this.emit({
       kind: input.own ? "own-message" : "message",
       message,
     });
+    return message;
+  }
+
+  // Delivers a message a second time, as a backend does after a reconnect.
+  async redeliver(message: Message): Promise<void> {
+    await this.emit({ kind: "message", message });
+  }
+
+  private async emit(event: Inbound): Promise<void> {
+    if (!this.sink || !this.receiving) return;
+    const run = this.sink(event);
     this.inFlight.add(run);
     try {
       await run;
     } finally {
       this.inFlight.delete(run);
     }
-    return message;
   }
 
   async send(

@@ -1,10 +1,10 @@
 import type { Logger } from "@bot-whatsapp/whatsapp";
 import type { AttendanceStore } from "./ports/attendance-store";
+import type { MediaSource } from "./ports/media-source";
 import type { ImageDownloader, PhotoStorage } from "./ports/photo-storage";
-import type { Messaging } from "./ports/messaging";
 
 export interface CommandDeps {
-  readonly messaging: Messaging;
+  readonly media: MediaSource;
   readonly attendance: AttendanceStore;
   readonly photos: PhotoStorage;
   readonly images: ImageDownloader;

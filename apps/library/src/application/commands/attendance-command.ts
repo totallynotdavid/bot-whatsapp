@@ -1,9 +1,8 @@
+import { text, type Command, type CommandInput } from "@bot-whatsapp/core";
 import type { AttendanceAction } from "../../domain/attendance";
-import type { Command, CommandReply } from "../../domain/command";
-import type { Message } from "../../domain/message";
 import { MESSAGES } from "../../i18n/es";
 import type { CommandDeps } from "../command-deps";
-import { sendText } from "../send";
+import { senderPhone } from "../sender-phone";
 
 const NAMES: Record<AttendanceAction, string> = {
   open: "abierto",
@@ -19,40 +18,35 @@ export function createAttendanceCommand(
   action: AttendanceAction,
   deps: CommandDeps
 ): Command {
-  const { messaging, attendance, photos, log, now } = deps;
-
-  async function register(message: Message): Promise<CommandReply> {
-    if (message.media?.type !== "image") {
-      return { text: MESSAGES.photoRequired, outcome: "failed" };
-    }
-
-    try {
-      const media = await messaging.download(message.media);
-      const imageUrl = await photos.upload(message.senderPhone, media.data);
-      await attendance.record({
-        action,
-        managerNumber: message.senderPhone,
-        imageUrl,
-        timestamp: now(),
-      });
-
-      return { text: CONFIRMATIONS[action], outcome: "completed" };
-    } catch (error) {
-      log("error", "Could not register attendance", {
-        action,
-        messageId: message.ref.id,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      return { text: MESSAGES.problem, outcome: "failed" };
-    }
-  }
+  const { media, attendance, photos, log, now } = deps;
 
   return {
     name: NAMES[action],
-    async run(message) {
-      const { text, outcome } = await register(message);
-      await sendText(messaging, message.chat, text);
-      return outcome;
+    async run({ message, actor }: CommandInput) {
+      if (message.media?.type !== "image") {
+        return { replies: [text(MESSAGES.photoRequired)], failed: true };
+      }
+
+      try {
+        const photo = await media.download(message.media);
+        const phone = await senderPhone(actor);
+        const imageUrl = await photos.upload(phone, photo.data);
+        await attendance.record({
+          action,
+          managerNumber: phone,
+          imageUrl,
+          timestamp: now(),
+        });
+
+        return { replies: [text(CONFIRMATIONS[action])] };
+      } catch (error) {
+        log("error", "Could not register attendance", {
+          action,
+          messageId: message.ref.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return { replies: [text(MESSAGES.problem)], failed: true };
+      }
     },
   };
 }

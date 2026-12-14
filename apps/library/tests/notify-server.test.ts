@@ -1,31 +1,53 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { Bot } from "@bot-whatsapp/core";
+import { openDatabase } from "@bot-whatsapp/whatsapp/sqlite";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   createNotifyHandler,
   createNotifyServer,
 } from "../src/infrastructure/http/notify-server";
 import { FakeTransport, OWNER_PHONE, recordingLogger } from "./fixtures";
 
-function setup() {
+async function setup(token?: string) {
   const transport = new FakeTransport();
   const { log, entries } = recordingLogger();
-  return {
+  const bot = new Bot({
     transport,
-    entries,
-    handle: createNotifyHandler(transport, OWNER_PHONE, log),
-  };
+    db: openDatabase(":memory:"),
+    log,
+    prefix: "!",
+    modules: [],
+  });
+  await bot.start(() => {});
+  const handle = createNotifyHandler(
+    {
+      parseChat: (input) => transport.parseChat(input),
+      send: (request) => bot.send(request),
+    },
+    OWNER_PHONE,
+    log,
+    token
+  );
+  return { bot, transport, entries, handle };
 }
 
-function post(body: unknown, path = "/send-message"): Request {
+function post(
+  body: unknown,
+  path = "/send-message",
+  authorization?: string
+): Request {
   return new Request(`http://bot.local${path}`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      ...(authorization && { authorization }),
+    },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
 }
 
 describe("POST /send-message", () => {
   test("sends the text to the given number", async () => {
-    const { transport, handle } = setup();
+    const { transport, handle } = await setup();
 
     const response = await handle(
       post({ text: "hola", recipientNumber: "51988888888" })
@@ -37,7 +59,7 @@ describe("POST /send-message", () => {
   });
 
   test("drops the whatsapp-web.js suffix older callers still send", async () => {
-    const { transport, handle } = setup();
+    const { transport, handle } = await setup();
 
     const response = await handle(
       post({ text: "hola", recipientNumber: "51988888888@c.us" })
@@ -48,7 +70,7 @@ describe("POST /send-message", () => {
   });
 
   test("sends to a chat address the transport understands", async () => {
-    const { transport, handle } = setup();
+    const { transport, handle } = await setup();
 
     const response = await handle(
       post({ text: "hola", recipientNumber: "group:biblioteca" })
@@ -61,7 +83,7 @@ describe("POST /send-message", () => {
   });
 
   test("sends to the owner when no number is given", async () => {
-    const { transport, handle } = setup();
+    const { transport, handle } = await setup();
 
     const response = await handle(post({ text: "hola" }));
 
@@ -83,7 +105,7 @@ describe("POST /send-message", () => {
     ["a non-object body", "[1,2]"],
     ["a body that is not JSON", "{oops"],
   ])("rejects %s and sends nothing", async (_name, body) => {
-    const { transport, handle } = setup();
+    const { transport, handle } = await setup();
 
     const response = await handle(post(body));
 
@@ -93,58 +115,46 @@ describe("POST /send-message", () => {
   });
 
   test("answers 500 and logs when the send fails", async () => {
-    const { transport, handle, entries } = setup();
-    transport.failNextSend("transient", "connection closed");
+    const { transport, handle, entries } = await setup();
+    transport.failNextSend("permanent", "connection closed");
 
     const response = await handle(post({ text: "hola" }));
 
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ status: "error" });
-    expect(entries).toEqual([
-      {
-        level: "error",
-        message: "Could not send the requested message",
-        metadata: { error: "Send transient: connection closed" },
-      },
-    ]);
+    expect(entries).toContainEqual({
+      level: "error",
+      message: "Could not send the requested message",
+      metadata: { error: "Send permanent: connection closed" },
+    });
+  });
+
+  test("answers 202 when the message is still waiting to be sent", async () => {
+    const { bot, transport, handle } = await setup();
+    transport.failNextSend("transient");
+    const send = vi.spyOn(transport, "send");
+
+    const response = handle(post({ text: "hola" }));
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
+    await bot.drain();
+
+    expect((await response).status).toBe(202);
+    expect(await (await response).json()).toEqual({ status: "queued" });
   });
 
   test("enforces Bearer token authentication when notifyToken is configured", async () => {
-    const transport = new FakeTransport();
-    const { log } = recordingLogger();
-    const handle = createNotifyHandler(transport, OWNER_PHONE, log, "s3cr3t");
+    const { transport, handle } = await setup("s3cr3t");
+    const send = (authorization?: string) =>
+      handle(post({ text: "hola" }, "/send-message", authorization));
 
-    const unauth = await handle(post({ text: "hola" }));
-    expect(unauth.status).toBe(401);
-
-    const wrong = await handle(
-      new Request("http://bot.local/send-message", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: "Bearer wrong",
-        },
-        body: JSON.stringify({ text: "hola" }),
-      })
-    );
-    expect(wrong.status).toBe(401);
-
-    const ok = await handle(
-      new Request("http://bot.local/send-message", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: "Bearer s3cr3t",
-        },
-        body: JSON.stringify({ text: "hola" }),
-      })
-    );
-    expect(ok.status).toBe(200);
+    expect((await send()).status).toBe(401);
+    expect((await send("Bearer wrong")).status).toBe(401);
+    expect((await send("Bearer s3cr3t")).status).toBe(200);
     expect(transport.texts).toHaveLength(1);
   });
 
   test("answers 405 for other methods and 404 for other paths", async () => {
-    const { transport, handle } = setup();
+    const { transport, handle } = await setup();
 
     const get = await handle(new Request("http://bot.local/send-message"));
     const other = await handle(post({ text: "hola" }, "/other"));
@@ -164,7 +174,7 @@ describe("notify server", () => {
   });
 
   test("serves the handler on a local port until it is stopped", async () => {
-    const { transport, handle } = setup();
+    const { transport, handle } = await setup();
     const server = createNotifyServer(handle, "127.0.0.1", 0);
     stopServer = () => server.stop();
 
@@ -184,7 +194,7 @@ describe("notify server", () => {
   });
 
   test("stopping a server that never started is fine", async () => {
-    const { handle } = setup();
+    const { handle } = await setup();
 
     await expect(
       createNotifyServer(handle, "127.0.0.1", 6000).stop()

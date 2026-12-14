@@ -1,9 +1,7 @@
-import type { ChatRef } from "@bot-whatsapp/transport";
+import { text, type Command, type Reply } from "@bot-whatsapp/core";
 import type { OpeningPhoto } from "../../domain/attendance";
-import type { Command } from "../../domain/command";
 import { MESSAGES, reviewPhotosFailed } from "../../i18n/es";
 import type { CommandDeps } from "../command-deps";
-import { send, sendText } from "../send";
 
 function startOfDay(date: Date): Date {
   const start = new Date(date);
@@ -30,7 +28,7 @@ function describeError(error: unknown): string {
 }
 
 export function createReviewCommand(deps: CommandDeps): Command {
-  const { messaging, attendance, images, log, now } = deps;
+  const { attendance, images, log, now } = deps;
 
   async function caption(opening: OpeningPhoto): Promise<string> {
     const name = await attendance
@@ -44,20 +42,27 @@ export function createReviewCommand(deps: CommandDeps): Command {
     return `${name ?? opening.managerNumber}: ${formatTime(opening.timestamp)}`;
   }
 
-  async function sendPhoto(
-    chat: ChatRef,
+  // A photo that cannot be sent is named to the group instead.
+  async function photo(
     opening: OpeningPhoto,
-    text: string
-  ): Promise<void> {
-    const image = await images.download(opening.imageUrl);
+    label: string
+  ): Promise<Reply | null> {
     try {
-      await send(messaging, chat, {
-        kind: "image",
-        file: { source: image.filePath },
-        caption: text,
+      const image = await images.download(opening.imageUrl);
+      return {
+        content: {
+          kind: "image",
+          file: { source: image.filePath },
+          caption: label,
+        },
+        fallback: { kind: "text", text: reviewPhotosFailed([label]) },
+      };
+    } catch (error) {
+      log("error", "Could not read an opening photo", {
+        imageUrl: opening.imageUrl,
+        error: describeError(error),
       });
-    } finally {
-      await image.dispose();
+      return null;
     }
   }
 
@@ -68,7 +73,7 @@ export function createReviewCommand(deps: CommandDeps): Command {
 
   return {
     name: "revisar",
-    async run(message) {
+    async run() {
       let openings: OpeningPhoto[];
       try {
         openings = await openingsToday();
@@ -76,34 +81,25 @@ export function createReviewCommand(deps: CommandDeps): Command {
         log("error", "Could not read today's openings", {
           error: describeError(error),
         });
-        await sendText(messaging, message.chat, MESSAGES.reviewFailed);
-        return "failed";
+        return { replies: [text(MESSAGES.reviewFailed)], failed: true };
       }
 
       if (openings.length === 0) {
-        await sendText(messaging, message.chat, MESSAGES.nobodyOpened);
-        return "completed";
+        return { replies: [text(MESSAGES.nobodyOpened)] };
       }
 
-      const unsent: string[] = [];
+      const replies: Reply[] = [];
+      const unreadable: string[] = [];
       for (const opening of openings) {
-        const text = await caption(opening);
-        try {
-          await sendPhoto(message.chat, opening, text);
-        } catch (error) {
-          log("error", "Could not send an opening photo", {
-            imageUrl: opening.imageUrl,
-            error: describeError(error),
-          });
-          unsent.push(text);
-        }
+        const label = await caption(opening);
+        const reply = await photo(opening, label);
+        if (reply) replies.push(reply);
+        else unreadable.push(label);
       }
 
-      if (unsent.length === 0) {
-        return "completed";
-      }
-      await sendText(messaging, message.chat, reviewPhotosFailed(unsent));
-      return "failed";
+      if (unreadable.length === 0) return { replies };
+      replies.push(text(reviewPhotosFailed(unreadable)));
+      return { replies, failed: true };
     },
   };
 }
