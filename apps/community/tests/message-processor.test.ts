@@ -12,15 +12,18 @@ import { OWNER_PHONE, REGULAR_PHONE, dm, makeBot } from "./fixtures";
 
 describe("MessageProcessor rate limiting", () => {
   test("limits regular users over the burst cap while exempting the owner", async () => {
-    const { executor, sender } = makeBot((deps) => [
+    const { executor, transport } = makeBot((deps) => [
       new HelpCommand({ executor: deps.executor, features: deps.features }),
     ]);
-    const responseBuilder = new ResponseBuilder(sender, new TempFileStore());
+    const responseBuilder = new ResponseBuilder(transport, new TempFileStore());
     const processor = new MessageProcessor(
       executor,
       responseBuilder,
-      new Acknowledgment(sender),
-      new ErrorHandler(responseBuilder, new OwnerNotifier(sender, OWNER_PHONE)),
+      new Acknowledgment(transport.reactions),
+      new ErrorHandler(
+        responseBuilder,
+        new OwnerNotifier(transport, OWNER_PHONE)
+      ),
       {
         limiter: new RateLimiter(1, 60_000),
         ownerPhone: OWNER_PHONE,
@@ -28,13 +31,16 @@ describe("MessageProcessor rate limiting", () => {
       }
     );
 
+    const reply = (index: number) =>
+      JSON.stringify(transport.sent[index]!.content);
+
     await processor.process(dm(REGULAR_PHONE, "/help"));
     await processor.process(dm(REGULAR_PHONE, "/help"));
-    expect(sender.sendLog[1]).toContain(MESSAGES.errors.rateLimited);
+    expect(reply(1)).toContain(MESSAGES.errors.rateLimited);
 
     await processor.process(dm(OWNER_PHONE, "/help"));
     await processor.process(dm(OWNER_PHONE, "/help"));
-    expect(sender.sendLog[2]).not.toContain(MESSAGES.errors.rateLimited);
-    expect(sender.sendLog[3]).not.toContain(MESSAGES.errors.rateLimited);
+    expect(reply(2)).not.toContain(MESSAGES.errors.rateLimited);
+    expect(reply(3)).not.toContain(MESSAGES.errors.rateLimited);
   });
 });

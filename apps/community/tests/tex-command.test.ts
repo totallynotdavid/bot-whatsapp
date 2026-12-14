@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, test } from "vitest";
 import { TexCommand } from "../src/application/commands/tex-command";
+import type { CommandResult } from "../src/domain/command";
 import {
   LatexCompileError,
   type LatexRenderer,
@@ -30,6 +31,12 @@ function setup() {
   return { ...bot, latex, tempFiles };
 }
 
+// The temp file a media result points at.
+function imagePath(result: CommandResult | null): string {
+  if (result?.type !== "media") throw new Error("Not a media result");
+  return result.cleanupPath!;
+}
+
 describe("/tex command", () => {
   test("valid math is wrapped in align* and returns a media result", async () => {
     const { executor, latex, tempFiles } = setup();
@@ -41,13 +48,13 @@ describe("/tex command", () => {
     expect(latex.calls).toEqual([
       String.raw`\begin{align*} \frac{1}{2} + x^2 \end{align*}`,
     ]);
+    const filePath = imagePath(result);
     expect(result).toEqual({
       type: "media",
-      filePath: expect.stringMatching(/\.png$/),
-      deleteAfterSend: true,
+      content: { kind: "image", file: { source: filePath } },
+      cleanupPath: filePath,
     });
-
-    const filePath = (result as { filePath: string }).filePath;
+    expect(filePath).toMatch(/\.png$/);
     expect(await readFile(filePath)).toEqual(FAKE_PNG);
     await tempFiles.cleanup(filePath);
   });
@@ -133,7 +140,7 @@ describe("/tex environments, rendered for real", () => {
     const result = await executor.execute(dm(REGULAR_PHONE, `/tex ${body}`));
 
     expect(result?.type).toBe("media");
-    const filePath = (result as { filePath: string }).filePath;
+    const filePath = imagePath(result);
     expect((await readFile(filePath)).subarray(0, 8)).toEqual(PNG_SIGNATURE);
     await tempFiles.cleanup(filePath);
   });

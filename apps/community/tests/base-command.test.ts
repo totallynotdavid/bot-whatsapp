@@ -7,9 +7,16 @@ import type {
 } from "../src/domain/command";
 import { Rank } from "../src/domain/user";
 import { MESSAGES } from "../src/i18n/es";
-import { OWNER_PHONE, REGULAR_PHONE, dm, makeBot } from "./fixtures";
+import {
+  OWNER_PHONE,
+  REGULAR_PHONE,
+  dm,
+  makeBot,
+  type BotDeps,
+} from "./fixtures";
 
-const OWNER_CHAT = `${OWNER_PHONE}@s.whatsapp.net`;
+const sentTo = (transport: BotDeps["transport"]) =>
+  transport.sent.map((send) => send.chat.id);
 
 class FailingCommand extends BaseCommand {
   readonly metadata: CommandMetadata = {
@@ -68,41 +75,42 @@ test("a command that throws logs redacted error metadata and replies with intern
 });
 
 test("a command that succeeds does not notify the owner", async () => {
-  const { executor, sender } = makeBot(() => [new SuccessfulCommand()]);
+  const { executor, transport } = makeBot(() => [new SuccessfulCommand()]);
 
   await expect(executor.execute(dm(REGULAR_PHONE, "/ok"))).resolves.toEqual({
     type: "text",
     content: "done",
   });
 
-  expect(sender.sentTo).toEqual([]);
+  expect(sentTo(transport)).toEqual([]);
 });
 
 test("a command that throws notifies the owner once with redacted sender and error", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  const { executor, sender } = makeBot(() => [new FailingCommand()]);
+  const { executor, transport } = makeBot(() => [new FailingCommand()]);
 
   const result = await executor.execute(dm(REGULAR_PHONE, "/boom"));
 
-  await vi.waitFor(() => expect(sender.sentTo).toEqual([OWNER_CHAT]));
+  await vi.waitFor(() => expect(sentTo(transport)).toEqual([OWNER_PHONE]));
   await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(sender.sentTo).toEqual([OWNER_CHAT]);
+  expect(sentTo(transport)).toEqual([OWNER_PHONE]);
   expect(result).toEqual({
     type: "error",
     userMessage: MESSAGES.errors.internalError,
   });
-  expect(sender.sendLog[0]).toContain("Comando: boom");
-  expect(sender.sendLog[0]).toContain("Usuario: ***2222");
-  expect(sender.sendLog[0]).toContain("Error: Error");
-  expect(sender.sendLog[0]).not.toContain(REGULAR_PHONE);
-  expect(sender.sendLog[0]).not.toContain("secret user payload");
-  expect(sender.sendLog[0]).not.toContain("/boom");
+  const notice = JSON.stringify(transport.sent[0]!.content);
+  expect(notice).toContain("Comando: boom");
+  expect(notice).toContain("Usuario: ***2222");
+  expect(notice).toContain("Error: Error");
+  expect(notice).not.toContain(REGULAR_PHONE);
+  expect(notice).not.toContain("secret user payload");
+  expect(notice).not.toContain("/boom");
 });
 
 test("when the owner notification fails, the user still gets the error reply and the failure is only logged", async () => {
   const errorOutput = vi.spyOn(console, "error").mockImplementation(() => {});
-  const { executor, sender } = makeBot(() => [new FailingCommand()]);
-  sender.failNext(OWNER_CHAT);
+  const { executor, transport } = makeBot(() => [new FailingCommand()]);
+  transport.failNextSend("permanent");
 
   const result = await executor.execute(dm(REGULAR_PHONE, "/boom"));
 
@@ -115,5 +123,5 @@ test("when the owner notification fails, the user still gets the error reply and
       errorOutput.mock.calls.map(([line]) => JSON.parse(String(line)).message)
     ).toContain("Failed to notify owner")
   );
-  expect(sender.sentTo).toEqual([]);
+  expect(sentTo(transport)).toEqual([]);
 });

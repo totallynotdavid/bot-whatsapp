@@ -123,9 +123,13 @@ export class FakeTransport implements Transport {
             (member) => member.user.id === user.id && member.isAdmin
           ),
         remove: async (chat, user) => {
+          const members = this.membersOf(chat);
+          if (!members.some((member) => member.user.id === user.id)) {
+            throw new Error(`${user.id} is not a member of ${chat.id}`);
+          }
           this.members.set(
             chat.id,
-            this.membersOf(chat).filter((member) => member.user.id !== user.id)
+            members.filter((member) => member.user.id !== user.id)
           );
           this.removed.push({ chat, user });
           this.log.push({ kind: "remove", chat, user });
