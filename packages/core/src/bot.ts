@@ -109,11 +109,13 @@ export class Bot {
       if (event.state === "ended") onSessionEnded(event.reason);
       return;
     }
-    // An unreadable message can arrive again, decrypted, under the same id.
-    if (event.kind !== "message" || event.message.unreadable) return;
+    if (event.kind !== "message") return;
 
     const { message } = event;
+    // Any message from the person reopens the reply window, readable or not.
     this.inbox.seen(message.chat, message.timestamp);
+    // An unreadable message can arrive again, decrypted, under the same id.
+    if (message.unreadable) return;
     if (this.options.hooks?.listens?.(message) === false) return;
     const parsed = parseCommand(message.text, this.options.prefix);
     if (!parsed || !this.inbox.claim(message.ref)) return;

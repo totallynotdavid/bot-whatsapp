@@ -35,9 +35,12 @@ export interface TransportTestDriver {
   sent(): readonly SentRecord[];
   // Makes the library reject the next send.
   failNextSend(): void;
-  // Makes the library end the session for good.
-  endSession(): void;
-  connectionEvents(): readonly string[];
+  // Both absent for a backend that holds no session, such as an HTTP API.
+  // `endSession` makes the library end the session for good.
+  endSession?(): void;
+  connectionEvents?(): readonly string[];
+  // The backend learns a file's size only by downloading it.
+  readonly mediaSizeUnknown?: boolean;
 
   // Required when the transport has `reactions`.
   reactions?(): readonly { messageId: string; emoji: string }[];
@@ -49,13 +52,14 @@ export interface TransportTestDriver {
   removedIds?(): readonly string[];
 }
 
-const PING: DriverMessage = {
-  group: true,
+// A group message with a mention, or a direct one where there are no groups.
+const ping = ({ transport }: TransportTestDriver): DriverMessage => ({
+  group: !!transport.groups,
   fromPhone: "51911111111",
   senderName: "Ana",
   text: "/ping now",
-  mentionPhones: ["51922222222"],
-};
+  mentionPhones: transport.groups ? ["51922222222"] : [],
+});
 
 async function startRecording(driver: TransportTestDriver) {
   const events: Inbound[] = [];
@@ -87,6 +91,7 @@ export function describeTransportContract(
   describe(`${name}: Transport contract`, () => {
     test("start and stop reach the library", async () => {
       const driver = createDriver();
+      if (!driver.connectionEvents) return;
 
       await driver.transport.start(async () => {});
       await driver.transport.stop();
@@ -96,6 +101,7 @@ export function describeTransportContract(
 
     test("a session the library ends is reported once", async () => {
       const driver = createDriver();
+      if (!driver.endSession) return;
       const { events } = await startRecording(driver);
 
       driver.endSession();
@@ -111,6 +117,7 @@ export function describeTransportContract(
 
     test("stopping on purpose is not reported as an ended session", async () => {
       const driver = createDriver();
+      if (!driver.endSession) return;
       const { events } = await startRecording(driver);
 
       await driver.transport.stop();
@@ -126,16 +133,18 @@ export function describeTransportContract(
     test("a message arrives with what commands need", async () => {
       const driver = createDriver();
 
-      const message = await receiveOne(driver, PING);
+      const input = ping(driver);
 
-      expect(message.text).toBe(PING.text);
-      expect(message.senderName).toBe(PING.senderName);
-      expect(message.sender.phone).toBe(PING.fromPhone);
-      expect(message.chat.kind).toBe("group");
+      const message = await receiveOne(driver, input);
+
+      expect(message.text).toBe(input.text);
+      expect(message.senderName).toBe(input.senderName);
+      expect(message.sender.phone).toBe(input.fromPhone);
+      expect(message.chat.kind).toBe(input.group ? "group" : "direct");
       expect(message.chat.channel).toBe(driver.transport.channel);
       expect(message.ref.chat).toEqual(message.chat);
       expect(message.mentions.map((user) => user.phone)).toEqual(
-        PING.mentionPhones
+        input.mentionPhones
       );
       expect(message.media).toBeUndefined();
     });
@@ -144,7 +153,7 @@ export function describeTransportContract(
       const driver = createDriver();
       const { events, messages } = await startRecording(driver);
 
-      await driver.deliver({ ...PING, own: true });
+      await driver.deliver({ ...ping(driver), own: true });
 
       expect(messages()).toEqual([]);
       expect(events.map((event) => event.kind)).toContain("own-message");
@@ -166,7 +175,7 @@ export function describeTransportContract(
           release = resolve;
         });
       });
-      const delivering = driver.deliver(PING);
+      const delivering = driver.deliver(ping(driver));
       await started;
 
       let stopped = false;
@@ -188,7 +197,7 @@ export function describeTransportContract(
 
     test("a reply reaches the chat and names the message", async () => {
       const driver = createDriver();
-      const message = await receiveOne(driver, PING);
+      const message = await receiveOne(driver, ping(driver));
 
       const outcome = await driver.transport.send(
         message.chat,
@@ -210,7 +219,7 @@ export function describeTransportContract(
 
     test("a ref survives being stored as JSON", async () => {
       const driver = createDriver();
-      const message = await receiveOne(driver, PING);
+      const message = await receiveOne(driver, ping(driver));
       const ref = JSON.parse(JSON.stringify(message.ref)) as MessageRef;
 
       const outcome = await driver.transport.send(
@@ -225,7 +234,7 @@ export function describeTransportContract(
 
     test("a library failure is an outcome, not a rejection", async () => {
       const driver = createDriver();
-      const message = await receiveOne(driver, PING);
+      const message = await receiveOne(driver, ping(driver));
       driver.failNextSend();
 
       const outcome = await driver.transport.send(message.chat, {
@@ -238,7 +247,7 @@ export function describeTransportContract(
 
     test("content the backend cannot send is a permanent failure", async () => {
       const driver = createDriver();
-      const message = await receiveOne(driver, PING);
+      const message = await receiveOne(driver, ping(driver));
       if (driver.transport.accepts.has("template")) return;
 
       const outcome = await driver.transport.send(message.chat, {
@@ -255,15 +264,17 @@ export function describeTransportContract(
       const driver = createDriver();
 
       const message = await receiveOne(driver, {
-        ...PING,
+        ...ping(driver),
         media: { mimeType: "image/png", content: "png" },
       });
 
       expect(message.media).toMatchObject({
         type: "image",
         mimeType: "image/png",
-        sizeBytes: 3,
       });
+      expect(message.media?.sizeBytes).toBe(
+        driver.mediaSizeUnknown ? undefined : 3
+      );
       const downloaded = await driver.transport.download(message.media!);
       expect(downloaded.mimeType).toBe("image/png");
       expect(downloaded.data.toString()).toBe("png");
@@ -282,7 +293,7 @@ export function describeTransportContract(
     test("reactions reach the message", async () => {
       const driver = createDriver();
       if (!driver.transport.reactions) return;
-      const message = await receiveOne(driver, PING);
+      const message = await receiveOne(driver, ping(driver));
 
       await driver.transport.reactions.react(message.ref, "👍");
 

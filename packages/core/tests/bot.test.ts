@@ -271,4 +271,15 @@ describe("outbox", () => {
 
     expect(texts()).toEqual(["warm", "template"]);
   });
+
+  test("an unreadable message opens the reply window", async () => {
+    const { bot, transport, texts } = await start({
+      fake: { replyWindowHours: 24 },
+    });
+
+    await transport.receive({ from: PHONE, unreadable: true });
+    await bot.send({ chat: chat(transport), ...text("welcome") });
+
+    expect(texts()).toEqual(["welcome"]);
+  });
 });
