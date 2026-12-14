@@ -18,6 +18,7 @@
       "name": "@bot-whatsapp/community",
       "version": "1.9.7",
       "dependencies": {
+        "@bot-whatsapp/transport": "workspace:*",
         "@bot-whatsapp/whatsapp": "workspace:*",
         "@bot-whatsapp/whatsapp-baileys": "workspace:*",
         "@myriaddreamin/typst-ts-node-compiler": "^0.7.0",
@@ -32,10 +33,15 @@
       "name": "@bot-whatsapp/library",
       "version": "0.2.0",
       "dependencies": {
+        "@bot-whatsapp/transport": "workspace:*",
         "@bot-whatsapp/whatsapp": "workspace:*",
         "@bot-whatsapp/whatsapp-baileys": "workspace:*",
         "zod": "^4.6.7",
       },
+    },
+    "packages/transport": {
+      "name": "@bot-whatsapp/transport",
+      "version": "0.0.0",
     },
     "packages/whatsapp": {
       "name": "@bot-whatsapp/whatsapp",
@@ -51,6 +57,7 @@
       "name": "@bot-whatsapp/whatsapp-baileys",
       "version": "0.0.0",
       "dependencies": {
+        "@bot-whatsapp/transport": "workspace:*",
         "@bot-whatsapp/whatsapp": "workspace:*",
         "@hapi/boom": "^9.1.4",
         "@whiskeysockets/baileys": "7.1.0",
@@ -67,6 +74,8 @@
     "@bot-whatsapp/community": ["@bot-whatsapp/community@workspace:apps/community"],
 
     "@bot-whatsapp/library": ["@bot-whatsapp/library@workspace:apps/library"],
+
+    "@bot-whatsapp/transport": ["@bot-whatsapp/transport@workspace:packages/transport"],
 
     "@bot-whatsapp/whatsapp": ["@bot-whatsapp/whatsapp@workspace:packages/whatsapp"],
 

@@ -1,14 +1,11 @@
-import {
-  redactError,
-  redactPhone,
-  type MessageSender,
-} from "@bot-whatsapp/whatsapp";
+import { redactError, redactPhone } from "@bot-whatsapp/whatsapp";
 import type { Message } from "../../domain/message";
 import { log } from "../../lib/logging/logger";
+import type { Messaging } from "../ports/messaging";
 
 export class OwnerNotifier {
   constructor(
-    private readonly sender: Pick<MessageSender, "sendText" | "toChatId">,
+    private readonly messaging: Pick<Messaging, "send" | "parseChat">,
     private readonly ownerPhone: string
   ) {}
 
@@ -21,8 +18,8 @@ export class OwnerNotifier {
     commandName?: string
   ): Promise<void> {
     const safeError = redactError(error);
-    const safeSender = redactPhone(message.senderId);
-    const chatKind = message.isGroup ? "grupo" : "privado";
+    const safeSender = redactPhone(message.senderPhone);
+    const chatKind = message.chat.kind === "group" ? "grupo" : "privado";
 
     const text =
       `⚠️ *Error Crítico*\n\n` +
@@ -31,12 +28,14 @@ export class OwnerNotifier {
       `Chat: ${chatKind}\n` +
       `Error: ${safeError}`;
 
-    try {
-      await this.sender.sendText(this.sender.toChatId(this.ownerPhone), text);
-    } catch (notifyError) {
+    const owner = this.messaging.parseChat(this.ownerPhone);
+    const outcome = owner
+      ? await this.messaging.send(owner, { kind: "text", text })
+      : null;
+    if (outcome?.kind !== "sent") {
       log("error", "Failed to notify owner", {
         originalError: safeError,
-        notifyError: redactError(notifyError),
+        notifyError: outcome ? outcome.reason : "Invalid owner phone",
       });
     }
   }

@@ -1,48 +1,38 @@
-import type { MessageSender } from "@bot-whatsapp/whatsapp";
-import { retry } from "./retry";
+import type { Transport } from "@bot-whatsapp/transport";
+import type { Messaging } from "../../application/ports/messaging";
+import { LIMITS } from "../../config/constants";
+import { log } from "../logging/logger";
 
-// Only the three send operations are retried: they are the ones a transient
-// WhatsApp/network hiccup actually affects mid-command. Reads (isGroupAdmin,
-// getMediaInfo, ...) and moderation calls are left alone so a stuck group
-// action does not silently repeat.
-export function withRetry(sender: MessageSender): MessageSender {
+// Only a "transient" send is repeated: the backend says it did not go out. An
+// "ambiguous" one may have, so repeating it could post twice.
+export function withRetry(transport: Transport): Messaging {
   return {
-    toChatId: sender.toChatId.bind(sender),
-    sendText: (chatId, text, replyToMessageId) =>
-      retry(
-        () => sender.sendText(chatId, text, replyToMessageId),
-        "whatsapp-send-text"
-      ),
-    sendMedia: (
-      chatId,
-      filePath,
-      caption,
-      replyToMessageId,
-      sendAudioAsVoice,
-      sendVideoAsGif
-    ) =>
-      retry(
-        () =>
-          sender.sendMedia(
-            chatId,
-            filePath,
-            caption,
-            replyToMessageId,
-            sendAudioAsVoice,
-            sendVideoAsGif
-          ),
-        "whatsapp-send-media"
-      ),
-    sendSticker: (chatId, filePath, replyToMessageId) =>
-      retry(
-        () => sender.sendSticker(chatId, filePath, replyToMessageId),
-        "whatsapp-send-sticker"
-      ),
-    sendReaction: sender.sendReaction.bind(sender),
-    removeParticipant: sender.removeParticipant.bind(sender),
-    isGroupAdmin: sender.isGroupAdmin.bind(sender),
-    getSelfId: sender.getSelfId.bind(sender),
-    getMediaInfo: sender.getMediaInfo.bind(sender),
-    downloadMedia: sender.downloadMedia.bind(sender),
+    send: async (chat, content, replyTo) => {
+      let outcome = await transport.send(chat, content, replyTo);
+      for (
+        let attempt = 1;
+        outcome.kind === "transient" && attempt < LIMITS.RETRY_MAX_ATTEMPTS;
+        attempt++
+      ) {
+        const delayMs = Math.min(
+          LIMITS.RETRY_INITIAL_DELAY_MS * 2 ** (attempt - 1),
+          LIMITS.RETRY_MAX_DELAY_MS
+        );
+        log("warn", "Send failed, will retry", {
+          contentKind: content.kind,
+          attempt,
+          delayMs,
+          error: outcome.reason,
+        });
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        outcome = await transport.send(chat, content, replyTo);
+      }
+      return outcome;
+    },
+    download: transport.download.bind(transport),
+    parseChat: transport.parseChat.bind(transport),
+    reactions: transport.reactions,
+    groups: transport.groups,
+    contacts: transport.contacts,
   };
 }

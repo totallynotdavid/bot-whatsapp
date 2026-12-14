@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { createAttendanceCommand } from "../src/application/commands/attendance-command";
 import {
   GROUP_CHAT,
+  makeAttachmentMessage,
   makeMessage,
   makePhotoMessage,
   makeWorld,
@@ -30,18 +31,18 @@ describe.each([
 
     expect(outcome).toBe("completed");
     expect(world.photos.uploads).toEqual([
-      { managerNumber: message.senderId, content: "jpeg-bytes" },
+      { managerNumber: message.senderPhone, content: "jpeg-bytes" },
     ]);
     expect(world.attendance.records).toEqual([
       {
         action,
-        managerNumber: message.senderId,
-        imageUrl: `https://files.example/${message.senderId}/1.jpg`,
+        managerNumber: message.senderPhone,
+        imageUrl: `https://files.example/${message.senderPhone}/1.jpg`,
         timestamp: world.clock,
       },
     ]);
     expect(world.transport.texts).toEqual([
-      { chatId: GROUP_CHAT, text: confirmation },
+      { chatId: GROUP_CHAT.id, text: confirmation },
     ]);
   });
 
@@ -49,13 +50,13 @@ describe.each([
     const world = makeWorld();
 
     const outcome = await createAttendanceCommand(action, world.deps).run(
-      makeMessage({ body: `!${name}` })
+      makeMessage({ text: `!${name}` })
     );
 
     expect(outcome).toBe("failed");
     expect(world.transport.texts).toEqual([
       {
-        chatId: GROUP_CHAT,
+        chatId: GROUP_CHAT.id,
         text: "Por favor envía una foto de la biblioteca para confirmar tu ingreso/salida.",
       },
     ]);
@@ -67,7 +68,7 @@ describe.each([
     const world = makeWorld();
 
     await createAttendanceCommand(action, world.deps).run(
-      makeMessage({ body: `!${name}`, hasMedia: true, mediaType: "video" })
+      makeAttachmentMessage(`!${name}`, "video")
     );
 
     expect(world.transport.texts[0]?.text).toContain("envía una foto");
@@ -83,7 +84,7 @@ describe.each([
 
     expect(outcome).toBe("failed");
     expect(world.transport.texts).toEqual([
-      { chatId: GROUP_CHAT, text: "Houston, tenemos un problema." },
+      { chatId: GROUP_CHAT.id, text: "Houston, tenemos un problema." },
     ]);
     expect(world.attendance.records).toEqual([]);
     expect(world.logs.at(-1)).toMatchObject({

@@ -33,7 +33,7 @@ describe("group registration and toggling (CommandExecutor + group commands)", (
   test("premium user registers a fresh group with /addgroup", async () => {
     const result = await ctx.executor.execute(
       inGroup(PREMIUM_PHONE, GROUP_ID, "/addgroup", {
-        groupName: "Amigos del bot",
+        chatName: "Amigos del bot",
       })
     );
 
@@ -50,7 +50,7 @@ describe("group registration and toggling (CommandExecutor + group commands)", (
   test("a non-premium user cannot register a group and nothing is stored", async () => {
     const result = await ctx.executor.execute(
       inGroup(REGULAR_PHONE, GROUP_ID, "/addgroup", {
-        groupName: "Amigos del bot",
+        chatName: "Amigos del bot",
       })
     );
 
@@ -63,7 +63,7 @@ describe("group registration and toggling (CommandExecutor + group commands)", (
 
   test("registering the same group twice under the same owner is rejected", async () => {
     const message = inGroup(PREMIUM_PHONE, GROUP_ID, "/addgroup", {
-      groupName: "Amigos del bot",
+      chatName: "Amigos del bot",
     });
 
     await ctx.executor.execute(message);
@@ -78,7 +78,7 @@ describe("group registration and toggling (CommandExecutor + group commands)", (
   test("/bot off then /bot off again then /bot on", async () => {
     await ctx.executor.execute(
       inGroup(PREMIUM_PHONE, GROUP_ID, "/addgroup", {
-        groupName: "Amigos del bot",
+        chatName: "Amigos del bot",
       })
     );
 
@@ -105,7 +105,7 @@ describe("group registration and toggling (CommandExecutor + group commands)", (
     beforeEach(async () => {
       await ctx.executor.execute(
         inGroup(PREMIUM_PHONE, GROUP_ID, "/addgroup", {
-          groupName: "Amigos del bot",
+          chatName: "Amigos del bot",
         })
       );
     });
@@ -147,7 +147,7 @@ describe("group registration and toggling (CommandExecutor + group commands)", (
       await ctx.groupRepo.setActive(GROUP_ID, false);
       await ctx.executor.execute(
         inGroup(NEW_OWNER_PHONE, GROUP_ID, "/addgroup", {
-          groupName: "Amigos del bot",
+          chatName: "Amigos del bot",
         })
       );
 
@@ -190,14 +190,14 @@ describe("group registration and toggling (CommandExecutor + group commands)", (
   test("a different premium user can reactivate a lapsed group via /addgroup", async () => {
     await ctx.executor.execute(
       inGroup(PREMIUM_PHONE, GROUP_ID, "/addgroup", {
-        groupName: "Amigos del bot",
+        chatName: "Amigos del bot",
       })
     );
     await ctx.groupRepo.setActive(GROUP_ID, false);
 
     const result = await ctx.executor.execute(
       inGroup(NEW_OWNER_PHONE, GROUP_ID, "/addgroup", {
-        groupName: "Amigos del bot",
+        chatName: "Amigos del bot",
       })
     );
 
@@ -251,7 +251,7 @@ describe("group registration and toggling (CommandExecutor + group commands)", (
     test("a PREMIUM-rank command (requiresActiveGroup defaults false) is not blocked by the gate, and registering the group opens the gate for REGULAR-rank commands", async () => {
       const addResult = await ctx.executor.execute(
         inGroup(NEW_OWNER_PHONE, UNREGISTERED_GROUP_ID, "/addgroup", {
-          groupName: "Grupo nuevo",
+          chatName: "Grupo nuevo",
         })
       );
       expect(addResult).toEqual({

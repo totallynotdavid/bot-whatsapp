@@ -1,7 +1,11 @@
-export type {
-  IncomingMessage as Message,
-  MediaType,
-} from "@bot-whatsapp/whatsapp";
+import type { Message as Received } from "@bot-whatsapp/transport";
+
+export type { MediaType } from "@bot-whatsapp/transport";
+
+export interface Message extends Received {
+  // The key users are stored under.
+  readonly senderPhone: string;
+}
 
 export interface ParsedCommand {
   readonly name: string;

@@ -1,8 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { UserRef } from "@bot-whatsapp/transport";
 import { PremiumCommand } from "../src/application/commands/premium-command";
 import { Rank } from "../src/domain/user";
 import { formatPermissionDenied, formatPremiumGranted } from "../src/i18n/es";
-import { OWNER_PHONE, REGULAR_PHONE, dm, inGroup, makeBot } from "./fixtures";
+import {
+  OWNER_PHONE,
+  REGULAR_PHONE,
+  directChat,
+  dm,
+  inGroup,
+  makeBot,
+  refIn,
+  user,
+} from "./fixtures";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = new Date("2024-01-15T12:00:00.000Z");
@@ -11,8 +21,17 @@ const TARGET = "51944444444";
 const GROUP_ID = "120363000000000001@g.us";
 
 function setup() {
-  return makeBot(({ userService }) => [new PremiumCommand({ userService })]);
+  return makeBot(({ userService, transport }) => [
+    new PremiumCommand({ userService, messaging: transport }),
+  ]);
 }
+
+const quoting = (target: UserRef) => ({
+  quoted: {
+    ref: refIn(directChat(OWNER_PHONE), "quoted-1"),
+    sender: target,
+  },
+});
 
 describe("/addpremium command", () => {
   let ctx: ReturnType<typeof setup>;
@@ -30,20 +49,34 @@ describe("/addpremium command", () => {
 
   test("the owner grants premium for the given days to a quoted user", async () => {
     const result = await ctx.executor.execute(
-      dm(OWNER_PHONE, "/addpremium 30", { quotedUserId: `${TARGET}@c.us` })
+      dm(OWNER_PHONE, "/addpremium 30", quoting(user(TARGET)))
     );
 
     expect(result).toEqual({ type: "text", content: formatPremiumGranted(30) });
-    const user = await stored();
-    expect(user?.rank).toBe(Rank.PREMIUM);
-    expect(user?.premiumExpiresAt?.getTime()).toBe(NOW.getTime() + 30 * DAY_MS);
+    const granted = await stored();
+    expect(granted?.rank).toBe(Rank.PREMIUM);
+    expect(granted?.premiumExpiresAt?.getTime()).toBe(
+      NOW.getTime() + 30 * DAY_MS
+    );
     expect((await ctx.userService.getUser(TARGET)).rank).toBe(Rank.PREMIUM);
+  });
+
+  test("premium goes to the target's phone number, whatever the transport calls them", async () => {
+    await ctx.executor.execute(
+      dm(
+        OWNER_PHONE,
+        "/addpremium 30",
+        quoting({ id: "81234567890123@lid", phone: TARGET })
+      )
+    );
+
+    expect((await stored())?.rank).toBe(Rank.PREMIUM);
   });
 
   test("a mentioned user can be the target, and the aliases route to the command", async () => {
     const result = await ctx.executor.execute(
       inGroup(OWNER_PHONE, GROUP_ID, "/darpremium 7", {
-        mentionedUserIds: [`${TARGET}@c.us`],
+        mentions: [user(TARGET)],
       })
     );
 
@@ -60,7 +93,7 @@ describe("/addpremium command", () => {
     await ctx.userService.grantPremium(PREMIUM_PHONE, 30);
 
     const result = await ctx.executor.execute(
-      dm(sender, "/addpremium 30", { quotedUserId: `${TARGET}@c.us` })
+      dm(sender, "/addpremium 30", quoting(user(TARGET)))
     );
 
     expect(result).toEqual({
@@ -81,7 +114,7 @@ describe("/addpremium command", () => {
 
   test("without a days argument nothing is granted", async () => {
     const result = await ctx.executor.execute(
-      dm(OWNER_PHONE, "/addpremium", { quotedUserId: `${TARGET}@c.us` })
+      dm(OWNER_PHONE, "/addpremium", quoting(user(TARGET)))
     );
 
     expect(result?.type).toBe("error");
@@ -92,9 +125,7 @@ describe("/addpremium command", () => {
     "the days argument %j is rejected and nothing is granted",
     async (days) => {
       const result = await ctx.executor.execute(
-        dm(OWNER_PHONE, `/addpremium ${days}`, {
-          quotedUserId: `${TARGET}@c.us`,
-        })
+        dm(OWNER_PHONE, `/addpremium ${days}`, quoting(user(TARGET)))
       );
 
       expect(result?.type).toBe("error");
@@ -106,7 +137,7 @@ describe("/addpremium command", () => {
     const shortNumber = "123";
 
     const result = await ctx.executor.execute(
-      dm(OWNER_PHONE, "/addpremium 30", { quotedUserId: `${shortNumber}@c.us` })
+      dm(OWNER_PHONE, "/addpremium 30", quoting(user(shortNumber)))
     );
 
     expect(result?.type).toBe("error");

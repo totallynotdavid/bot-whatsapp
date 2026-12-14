@@ -1,5 +1,5 @@
-import { FakeTransport } from "@bot-whatsapp/whatsapp/fake";
-import { runRepl } from "@bot-whatsapp/whatsapp/repl";
+import type { FakeTransport } from "@bot-whatsapp/transport/fake";
+import { runRepl } from "@bot-whatsapp/transport/repl";
 import { stop, setupGracefulShutdown } from "./bootstrap/lifecycle";
 import { run } from "./bootstrap/run";
 
@@ -10,7 +10,7 @@ try {
   if (repl) {
     await runRepl({
       transport: container.transport as FakeTransport,
-      defaultUserId: container.ownerPhone,
+      defaultPhone: container.ownerPhone,
       isGroup: true,
     });
     await stop(container, log);

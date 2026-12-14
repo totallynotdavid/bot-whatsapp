@@ -20,7 +20,7 @@ export class GlobalCommand extends BaseCommand {
     requiresActiveGroup: false,
   };
 
-  constructor(private readonly deps: Pick<CommandDeps, "users" | "sender">) {
+  constructor(private readonly deps: Pick<CommandDeps, "users" | "messaging">) {
     super();
   }
 
@@ -42,17 +42,14 @@ export class GlobalCommand extends BaseCommand {
     for (let i = 0; i < users.length; i++) {
       const user = users[i]!;
 
-      try {
-        await this.deps.sender.sendText(
-          this.deps.sender.toChatId(user.phoneNumber),
-          text
-        );
+      const failure = await this.sendTo(user.phoneNumber, text);
+      if (failure === null) {
         succeeded++;
-      } catch (error) {
+      } else {
         failed++;
         log("error", "Failed to send global broadcast message", {
           phoneNumber: user.phoneNumber,
-          error: error instanceof Error ? error.message : String(error),
+          error: failure,
         });
       }
 
@@ -74,5 +71,17 @@ export class GlobalCommand extends BaseCommand {
       type: "text",
       content: formatGlobalBroadcastResult(succeeded, failed),
     };
+  }
+
+  // The reason the text did not go out, or null when it did.
+  private async sendTo(phone: string, text: string): Promise<string | null> {
+    const chat = this.deps.messaging.parseChat(phone);
+    if (!chat) return "Not a phone number";
+
+    const outcome = await this.deps.messaging.send(chat, {
+      kind: "text",
+      text,
+    });
+    return outcome.kind === "sent" ? null : outcome.reason;
   }
 }

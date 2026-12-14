@@ -59,7 +59,7 @@ describe("library SQLite repositories and local storage", () => {
         },
       ]);
 
-      const msg = makeMessage({ body: "!abierto" });
+      const msg = makeMessage({ text: "!abierto" });
       await log.commandUsed({
         commandId: "!abierto",
         commandName: "abierto",

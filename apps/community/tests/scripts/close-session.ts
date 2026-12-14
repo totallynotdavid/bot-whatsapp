@@ -1,3 +1,4 @@
+import { FakeTransport } from "@bot-whatsapp/transport/fake";
 import {
   createShutdown,
   setupGracefulShutdown,
@@ -12,8 +13,7 @@ const step = (name: string) => async () => {
   console.log(`step:${name}`);
 };
 
-let closeSession: (error: Error) => void = () => {};
-
+const transport = new FakeTransport();
 const container = {
   db: {
     close: () => {
@@ -23,15 +23,10 @@ const container = {
   jobQueue: { stop: step("queue") },
   messageProcessor: {},
   commandPrefix: "/",
-  transport: {
-    onMessage: () => {},
-    connect: async () => {},
-    onClose: (handler: (error: Error) => void) => {
-      closeSession = handler;
-    },
+  transport: Object.assign(transport, {
     stopReceiving: step("receiver"),
-    disconnect: step("transport"),
-  },
+    stop: step("transport"),
+  }),
 } as unknown as Container;
 
 const shutdown = createShutdown(container);
@@ -39,7 +34,7 @@ await start(container, shutdown);
 setupGracefulShutdown(shutdown);
 
 for (const trigger of process.argv.slice(2)) {
-  if (trigger === "close") closeSession(new Error("logged out"));
+  if (trigger === "close") void transport.endSession("logged out");
   else process.emit("SIGTERM");
 }
 

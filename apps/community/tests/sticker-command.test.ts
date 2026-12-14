@@ -1,103 +1,119 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import type { MediaType } from "@bot-whatsapp/transport";
 import { StickerCommand } from "../src/application/commands/sticker-command";
 import { LIMITS } from "../src/config/constants";
-import { TempFileStore } from "../src/infrastructure/storage/temp-file-store";
-import { OWNER_PHONE, REGULAR_PHONE, dm, inGroup, makeBot } from "./fixtures";
+import {
+  OWNER_PHONE,
+  REGULAR_PHONE,
+  directChat,
+  dm,
+  groupChat,
+  makeBot,
+  received,
+  refIn,
+} from "./fixtures";
 
 const GROUP_ID = "120363000000000001@g.us";
-const MESSAGE_ID = "msg-fixed";
-const QUOTED_ID = "msg-quoted";
-const PNG = { sizeBytes: 1024, mimeType: "image/png" };
 
-async function setupWithTempDir() {
-  const dir = await mkdtemp(join(tmpdir(), "sticker-cmd-test-"));
-  const tempFiles = new TempFileStore(dir);
-  const bot = makeBot(({ jobs, sender }) => [
-    new StickerCommand({ jobs, sender, tempFiles }),
+function setup() {
+  return makeBot(({ jobs, transport }) => [
+    new StickerCommand({
+      jobs,
+      messaging: transport,
+      // Stands in for the image conversion, and records what it was asked.
+      toSticker: async (data, animated) =>
+        Buffer.from(`webp:${animated ? "animated" : "still"}:${String(data)}`),
+    }),
   ]);
-  return { ...bot, tempFiles, dir };
 }
 
+const media = (
+  mimeType: string,
+  data = "bytes",
+  type: MediaType = "image"
+) => ({
+  type,
+  mimeType,
+  data: Buffer.from(data),
+});
+
+// A message claiming media the transport cannot produce.
+function withMediaRef(mimeType: string, sizeBytes: number) {
+  const chat = directChat(REGULAR_PHONE);
+  return dm(REGULAR_PHONE, "/sticker", {
+    media: { message: refIn(chat), type: "image", mimeType, sizeBytes },
+  });
+}
+
+const stickers = (bot: ReturnType<typeof setup>) =>
+  bot.transport.sent
+    .filter((send) => send.content.kind === "sticker")
+    .map((send) => ({ chat: send.chat.id, file: String(send.payload) }));
+
 describe("/sticker command", () => {
-  test("processes attached media through BoundedQueue and cleans up the temp file", async () => {
-    const { executor, sender, jobs, dir } = await setupWithTempDir();
-    try {
-      sender.mediaInfos.set(MESSAGE_ID, PNG);
-      sender.mediaBuffers.set(MESSAGE_ID, Buffer.from("png-bytes"));
+  test("converts attached media and replies with a sticker", async () => {
+    const bot = setup();
+    const message = await received(bot.transport, {
+      from: REGULAR_PHONE,
+      text: "/sticker",
+      media: media("image/png", "png-bytes"),
+    });
 
-      const result = await executor.execute(
-        dm(REGULAR_PHONE, "/sticker", { hasMedia: true })
-      );
+    const result = await bot.executor.execute(message);
+    expect(result?.type).toBe("queued");
+    await bot.jobs.drain();
 
-      expect(result?.type).toBe("queued");
-      await jobs.drain();
-      expect(sender.sentStickers).toHaveLength(1);
-      expect(sender.sentStickers[0]).toContain(
-        `${REGULAR_PHONE}@s.whatsapp.net:`
-      );
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+    expect(stickers(bot)).toEqual([
+      { chat: REGULAR_PHONE, file: "webp:still:png-bytes" },
+    ]);
+    expect(bot.transport.sent[0]?.replyTo).toEqual(message.ref);
   });
 
-  test("a reply to a media message targets the quoted message, and /s works", async () => {
-    const { executor, sender, jobs, groupRepo, dir } = await setupWithTempDir();
-    try {
-      sender.mediaInfos.set(QUOTED_ID, {
-        sizeBytes: 2048,
-        mimeType: "image/gif",
-      });
-      sender.mediaBuffers.set(QUOTED_ID, Buffer.from("gif-bytes"));
-      await groupRepo.registerOrReactivate(GROUP_ID, "Amigos", OWNER_PHONE);
+  test("a reply to a media message converts the quoted media, and /s works", async () => {
+    const bot = setup();
+    await bot.groupRepo.registerOrReactivate(GROUP_ID, "Amigos", OWNER_PHONE);
+    const chat = groupChat(GROUP_ID);
+    const original = await received(bot.transport, {
+      chat,
+      from: OWNER_PHONE,
+      media: media("image/gif", "gif-bytes"),
+    });
+    const reply = await received(bot.transport, {
+      chat,
+      from: REGULAR_PHONE,
+      text: "/s",
+      quoted: original,
+    });
 
-      const result = await executor.execute(
-        inGroup(REGULAR_PHONE, GROUP_ID, "/s", { quotedMessageId: QUOTED_ID })
-      );
+    const result = await bot.executor.execute(reply);
+    expect(result?.type).toBe("queued");
+    await bot.jobs.drain();
 
-      expect(result?.type).toBe("queued");
-      await jobs.drain();
-      expect(sender.sentStickers).toHaveLength(1);
-      expect(sender.sentStickers[0]).toContain(`${GROUP_ID}:`);
-      expect(sender.sentStickers[0]).toMatch(/\.gif$/);
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+    expect(stickers(bot)).toEqual([
+      { chat: GROUP_ID, file: "webp:animated:gif-bytes" },
+    ]);
   });
 
   test("without media or a quoted message nothing is scheduled", async () => {
-    const { executor, sender, jobs, dir } = await setupWithTempDir();
-    try {
-      const result = await executor.execute(dm(REGULAR_PHONE, "/sticker"));
+    const bot = setup();
 
-      expect(result?.type).toBe("error");
-      await jobs.drain();
-      expect(sender.sentStickers).toEqual([]);
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+    const result = await bot.executor.execute(dm(REGULAR_PHONE, "/sticker"));
+
+    expect(result?.type).toBe("error");
+    await bot.jobs.drain();
+    expect(bot.transport.sent).toEqual([]);
   });
 
   test("media over the size limit is rejected", async () => {
-    const { executor, sender, jobs, dir } = await setupWithTempDir();
-    try {
-      sender.mediaInfos.set(MESSAGE_ID, {
-        sizeBytes: LIMITS.MEDIA_MAX_BYTES + 1,
-        mimeType: "image/png",
-      });
+    const bot = setup();
 
-      const result = await executor.execute(
-        dm(REGULAR_PHONE, "/sticker", { hasMedia: true })
-      );
+    const result = await bot.executor.execute(
+      withMediaRef("image/png", LIMITS.MEDIA_MAX_BYTES + 1)
+    );
 
-      expect(result?.type).toBe("error");
-      await jobs.drain();
-      expect(sender.sentStickers).toEqual([]);
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+    expect(result?.type).toBe("error");
+    await bot.jobs.drain();
+    expect(bot.transport.sent).toEqual([]);
   });
 
   test.each([
@@ -106,21 +122,14 @@ describe("/sticker command", () => {
     "audio/ogg",
     "audio/ogg; codecs=opus",
   ])("media of type %s is rejected", async (mimeType) => {
-    const { executor, sender, dir } = await setupWithTempDir();
-    try {
-      sender.mediaInfos.set(MESSAGE_ID, { sizeBytes: 1024, mimeType });
+    const bot = setup();
 
-      const result = await executor.execute(
-        dm(REGULAR_PHONE, "/sticker", { hasMedia: true })
-      );
+    const result = await bot.executor.execute(withMediaRef(mimeType, 1024));
 
-      expect(result).toEqual({
-        type: "error",
-        userMessage: "Tipo de archivo no permitido. Solo imágenes y videos.",
-      });
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+    expect(result).toEqual({
+      type: "error",
+      userMessage: "Tipo de archivo no permitido. Solo imágenes y videos.",
+    });
   });
 
   test.each([
@@ -132,38 +141,32 @@ describe("/sticker command", () => {
     "video/mp4; codecs=avc1",
     "video/webm",
   ])("media of type %s is accepted", async (mimeType) => {
-    const { executor, sender, jobs, dir } = await setupWithTempDir();
-    try {
-      sender.mediaInfos.set(MESSAGE_ID, { sizeBytes: 1024, mimeType });
-      sender.mediaBuffers.set(MESSAGE_ID, Buffer.from("media"));
+    const bot = setup();
+    const message = await received(bot.transport, {
+      from: REGULAR_PHONE,
+      text: "/sticker",
+      media: media(mimeType),
+    });
 
-      const result = await executor.execute(
-        dm(REGULAR_PHONE, "/sticker", { hasMedia: true })
-      );
+    const result = await bot.executor.execute(message);
 
-      expect(result?.type).toBe("queued");
-      await jobs.drain();
-      expect(sender.sentStickers).toHaveLength(1);
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+    expect(result?.type).toBe("queued");
+    await bot.jobs.drain();
+    expect(stickers(bot)).toHaveLength(1);
   });
 
-  test("notifies the chat if downloading or sending the sticker fails", async () => {
-    const { executor, sender, jobs, dir } = await setupWithTempDir();
-    try {
-      sender.mediaInfos.set(MESSAGE_ID, PNG);
-      // No buffer in sender -> downloadMedia returns null -> job throws.
+  test("notifies the chat if the media cannot be downloaded", async () => {
+    const bot = setup();
 
-      const result = await executor.execute(
-        dm(REGULAR_PHONE, "/sticker", { hasMedia: true })
-      );
+    const result = await bot.executor.execute(withMediaRef("image/png", 1024));
 
-      expect(result?.type).toBe("queued");
-      await jobs.drain();
-      expect(sender.sendLog[0]).toContain("No pude crear el sticker");
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+    expect(result?.type).toBe("queued");
+    await bot.jobs.drain();
+    expect(bot.transport.sent.map((send) => send.content)).toEqual([
+      {
+        kind: "text",
+        text: "❌ No pude crear el sticker. Intenta con otro archivo.",
+      },
+    ]);
   });
 });

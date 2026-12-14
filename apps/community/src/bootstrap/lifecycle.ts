@@ -1,4 +1,6 @@
+import type { Inbound } from "@bot-whatsapp/transport";
 import type { Container } from "./container";
+import { phoneOf } from "../application/services/phone-of";
 import {
   startCircuitBreakerCleanup,
   stopCircuitBreakerCleanup,
@@ -9,7 +11,7 @@ import { parseCommand } from "../domain/message";
 export interface ShutdownTargets {
   readonly transport: {
     stopReceiving(): Promise<void>;
-    disconnect(): Promise<void>;
+    stop(): Promise<void>;
   };
   readonly jobQueue: {
     stop(): Promise<void>;
@@ -25,22 +27,35 @@ export async function start(
 ): Promise<void> {
   startCircuitBreakerCleanup();
 
-  container.transport.onClose((error) => {
-    log("error", "WhatsApp session ended; exiting", { error: error.message });
-    void shutdown(1);
-  });
-
-  // Registered before connect() so no message can arrive before anything is
-  // listening for it.
-  container.transport.onMessage(
-    async (message) => {
-      await container.messageProcessor.process(message);
-    },
-    (body) => parseCommand(body, container.commandPrefix) !== null
+  await container.transport.start((event) =>
+    receive(container, shutdown, event)
   );
-  await container.transport.connect();
 
   log("info", "Application started successfully");
+}
+
+async function receive(
+  container: Container,
+  shutdown: Shutdown,
+  event: Inbound
+): Promise<void> {
+  if (event.kind === "session" && event.state === "ended") {
+    log("error", "WhatsApp session ended; exiting", { error: event.reason });
+    void shutdown(1);
+    return;
+  }
+  if (event.kind !== "message") return;
+
+  const { message } = event;
+  // Only commands are worth a phone lookup, an acknowledgment and a user read.
+  if (parseCommand(message.text, container.commandPrefix) === null) return;
+
+  const senderPhone = await phoneOf(
+    container.transport.contacts,
+    message.sender,
+    message.chat
+  );
+  await container.messageProcessor.process({ ...message, senderPhone });
 }
 
 export async function stop(targets: ShutdownTargets): Promise<void> {
@@ -52,7 +67,7 @@ export async function stop(targets: ShutdownTargets): Promise<void> {
     ["whatsapp receiver", () => targets.transport.stopReceiving()],
     ["job queue", () => targets.jobQueue.stop()],
     ["database", () => targets.db.close()],
-    ["whatsapp transport", () => targets.transport.disconnect()],
+    ["whatsapp transport", () => targets.transport.stop()],
   ];
 
   for (const [name, step] of steps) {

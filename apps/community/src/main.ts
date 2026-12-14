@@ -1,7 +1,7 @@
-import { FakeTransport } from "@bot-whatsapp/whatsapp/fake";
-import { runRepl } from "@bot-whatsapp/whatsapp/repl";
+import { FakeTransport } from "@bot-whatsapp/transport/fake";
+import { runRepl } from "@bot-whatsapp/transport/repl";
 import { loadConfig } from "./config";
-import { buildContainer, REPL_DEFAULT_GROUP_ID } from "./bootstrap/container";
+import { buildContainer } from "./bootstrap/container";
 import {
   createShutdown,
   setupGracefulShutdown,
@@ -21,8 +21,8 @@ async function bootstrap(): Promise<void> {
       await start(container, async () => {});
       await runRepl({
         transport,
-        defaultChatId: REPL_DEFAULT_GROUP_ID,
-        defaultUserId: config.OWNER_PHONE,
+        group: transport.groupChat("repl"),
+        defaultPhone: config.OWNER_PHONE,
         isGroup: true,
       });
       await stop(container);

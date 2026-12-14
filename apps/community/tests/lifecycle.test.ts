@@ -1,10 +1,12 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { FakeTransport } from "@bot-whatsapp/transport/fake";
 import { expect, test } from "vitest";
 import { start, stop, type ShutdownTargets } from "../src/bootstrap/lifecycle";
 import { stopCircuitBreakerCleanup } from "../src/lib/resilience/circuit-breaker";
 import type { Container } from "../src/bootstrap/container";
-import { loadTestConfig } from "./fixtures";
+import type { Message } from "../src/domain/message";
+import { OWNER_PHONE, REGULAR_PHONE, loadTestConfig } from "./fixtures";
 
 loadTestConfig();
 
@@ -18,7 +20,7 @@ function recordingTargets(calls: string[], failing?: string): ShutdownTargets {
   return {
     transport: {
       stopReceiving: step("receiver"),
-      disconnect: step("transport"),
+      stop: step("transport"),
     },
     jobQueue: { stop: step("queue") },
     db: {
@@ -49,33 +51,30 @@ test.each(SHUTDOWN_ORDER)(
   }
 );
 
-function recordingContainer(calls: string[]): Container {
-  return {
+test("a started bot processes commands only, with the sender's phone number", async () => {
+  const transport = new FakeTransport();
+  const processed: Message[] = [];
+  const container: Container = {
     db: {} as Container["db"],
     jobQueue: {} as Container["jobQueue"],
-    messageProcessor: {} as Container["messageProcessor"],
+    messageProcessor: {
+      process: async (message: Message) => {
+        processed.push(message);
+      },
+    } as Container["messageProcessor"],
     commandPrefix: "/",
-    transport: {
-      onClose: () => {
-        calls.push("onClose");
-      },
-      onMessage: () => {
-        calls.push("onMessage");
-      },
-      connect: async () => {
-        calls.push("connect");
-      },
-    } as unknown as Container["transport"],
+    transport,
   };
-}
 
-test("start listens for messages and for the session ending, then connects", async () => {
-  const calls: string[] = [];
-
-  await start(recordingContainer(calls), async () => {});
+  await start(container, async () => {});
   stopCircuitBreakerCleanup();
+  await transport.receive({ from: REGULAR_PHONE, text: "hola" });
+  await transport.receive({ from: REGULAR_PHONE, text: "/help" });
+  await transport.receive({ from: OWNER_PHONE, text: "/help", own: true });
 
-  expect(calls).toEqual(["onClose", "onMessage", "connect"]);
+  expect(processed).toMatchObject([
+    { text: "/help", senderPhone: REGULAR_PHONE },
+  ]);
 });
 
 function runUntilExit(...triggers: string[]) {

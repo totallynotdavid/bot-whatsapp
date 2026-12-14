@@ -30,7 +30,7 @@ export class SayCommand extends BaseCommand {
     const [first = "", ...rest] = context.args;
     const voiceArg = first.startsWith("-") && first.length > 1 ? first : null;
     const words = voiceArg ? rest : context.args;
-    const text = (words.join(" ") || context.message.quotedBody || "").trim();
+    const text = (words.join(" ") || context.message.quoted?.text || "").trim();
 
     if (!text) {
       return { type: "text", content: `Uso: /${this.metadata.usage}` };
@@ -49,9 +49,8 @@ export class SayCommand extends BaseCommand {
 
     return {
       type: "media",
-      filePath,
-      sendAudioAsVoice: true,
-      deleteAfterSend: true,
+      content: { kind: "audio", file: { source: filePath }, voice: true },
+      cleanupPath: filePath,
       followUpText: formatSayVoiceUsed(voice),
     };
   }

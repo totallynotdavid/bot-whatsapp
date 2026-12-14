@@ -1,17 +1,18 @@
 # Architecture
 
-The repository is a Bun workspace with two shared toolkit packages under
-`packages/` and two runnable bots under `apps/`. See
-[Contributing](../.github/contributing.md) for lint and test workflows.
+The repository is a Bun workspace with shared packages under `packages/` and two
+runnable bots under `apps/`. See [Contributing](../.github/contributing.md) for
+lint and test workflows.
 
 ## Workspace layout
 
-| Path                        | Holds                                                                                                   |
-| --------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `packages/whatsapp`         | Capability interfaces, SQLite helper, feature registry, moderation guard, media converter, queue, REPL. |
-| `packages/whatsapp-baileys` | Baileys transport adapter with SQLite message persistence (`baileys_messages`).                         |
-| `apps/community`            | Community WhatsApp bot (`/sticker`, `/say`, `/tex`, `/kick`, `/warn`, `/features`, group gating).       |
-| `apps/library`              | Library attendance WhatsApp bot (`!abierto`, `!cerrado`, `!estado`, `!revisar`, HTTP notify server).    |
+| Path                        | Holds                                                                                                |
+| --------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `packages/transport`        | The transport contract, its in-memory fake, the `--repl` loop and the shared contract tests.         |
+| `packages/whatsapp-baileys` | The Baileys transport, with SQLite message persistence (`baileys_messages`).                         |
+| `packages/whatsapp`         | Logger, SQLite helper, feature registry, moderation guard, media converter and queue.                |
+| `apps/community`            | Community WhatsApp bot (`/sticker`, `/say`, `/tex`, `/kick`, `/warn`, `/features`, group gating).    |
+| `apps/library`              | Library attendance WhatsApp bot (`!abierto`, `!cerrado`, `!estado`, `!revisar`, HTTP notify server). |
 
 ## Application layers
 
@@ -37,26 +38,26 @@ Both apps enforce three architecture rules checked by `bun run lint`
 
 [How it works](how-it-works.md) traces a message through these layers.
 
-## Core toolkit and transport
+## Transport
 
-`@bot-whatsapp/whatsapp` defines capability interfaces (`AddressMapper`,
-`TextSender`, `MediaSender`, `GroupModeration`, `MediaTransfer`,
-`SessionLifecycle`) composed into `MessageSender` and `WhatsAppTransport`, plus
-shared SQLite, feature registry, moderation guardrail, pure-`ffmpeg` media,
-bounded queue, rate limiter, `FakeTransport`, and `runRepl`.
+[`Transport`](../packages/transport/src/index.ts) is the only way an app reaches
+a chat network. Apps pass chats, users and messages around as refs and never
+read an id. A send does not throw when the network refuses it: it returns
+`sent`, `transient`, `permanent` or `ambiguous`. What only some networks can do
+(reactions, groups, edits, webhooks) is an optional property of the transport.
 
-`packages/whatsapp-baileys` implements `WhatsAppTransport` over Baileys. A
-shared contract suite (`packages/whatsapp/src/testing.ts`) runs against both
-`FakeTransport` and `BaileysTransport` (with a mocked socket).
+A [shared contract suite](../packages/transport/src/testing.ts) runs against the
+fake and against `BaileysTransport` with a mocked socket.
+
+Apps identify users by phone number. WhatsApp addresses many groups by LID, an
+opaque id. The Baileys transport finds the phone number in the message key or in
+Baileys' LID mapping, and `contacts.phoneOf` also looks it up in the group's
+member list
+([`group-members.ts`](../packages/whatsapp-baileys/src/group-members.ts)).
 
 Every log line is written by `createLogger`, which masks phone numbers in all
-strings. The Baileys adapter passes on only the library's message text and the
+strings. The Baileys transport passes on only the library's message text and the
 failing error's class, because its context objects hold ids and message content.
-
-The app identifies users by phone number. WhatsApp addresses many groups by LID,
-an opaque id. The adapter translates both ways with the group's member list, and
-with Baileys' LID mapping when the list has no phone number
-([`group-members.ts`](../packages/whatsapp-baileys/src/group-members.ts)).
 
 `packages/whatsapp-baileys/src/message-store.ts` caches recent messages in the
 `baileys_messages` SQLite table (up to 2000 rows, preserving binary `Uint8Array`

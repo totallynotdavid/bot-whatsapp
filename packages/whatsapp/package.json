@@ -12,9 +12,6 @@
     "./moderation": "./src/moderation.ts",
     "./media": "./src/media.ts",
     "./runtime": "./src/runtime.ts",
-    "./fake": "./src/fake.ts",
-    "./repl": "./src/repl.ts",
-    "./testing": "./src/testing.ts",
     "./timeout": "./src/timeout.ts",
     "./terminal-qr": "./src/terminal-qr.ts"
   },

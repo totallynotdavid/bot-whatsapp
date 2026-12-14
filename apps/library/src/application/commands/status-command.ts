@@ -2,9 +2,10 @@ import { isOpen } from "../../domain/attendance";
 import type { Command, CommandReply } from "../../domain/command";
 import { libraryOpenBy, MESSAGES } from "../../i18n/es";
 import type { CommandDeps } from "../command-deps";
+import { sendText } from "../send";
 
 export function createStatusCommand(deps: CommandDeps): Command {
-  const { sender, attendance, log } = deps;
+  const { messaging, attendance, log } = deps;
 
   async function describe(): Promise<CommandReply> {
     try {
@@ -42,7 +43,7 @@ export function createStatusCommand(deps: CommandDeps): Command {
     name: "estado",
     async run(message) {
       const { text, outcome } = await describe();
-      await sender.sendText(message.chatId, text);
+      await sendText(messaging, message.chat, text);
       return outcome;
     },
   };

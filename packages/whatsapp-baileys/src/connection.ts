@@ -37,6 +37,8 @@ export function isLoggedOut(error: Error): boolean {
 const INITIAL_RECONNECT_DELAY_MS = 1000;
 const MAX_RECONNECT_DELAY_MS = 30_000;
 
+export type ConnectionState = "open" | "reconnecting";
+
 export interface ConnectionController {
   stop(): void;
 }
@@ -52,7 +54,8 @@ export function manageConnection(
   saveCreds: () => void,
   logger: Logger,
   onQr?: QrHandler,
-  onFatalClose?: (error: Error) => void
+  onFatalClose?: (error: Error) => void,
+  onState?: (state: ConnectionState) => void
 ): ManagedConnection {
   let settled = false;
   let stopping = false;
@@ -87,6 +90,7 @@ export function manageConnection(
           logger("info", "WhatsApp client ready", {
             event: "whatsapp_client_ready",
           });
+          onState?.("open");
           if (!settled) {
             settled = true;
             resolve();
@@ -127,6 +131,7 @@ export function manageConnection(
             return;
           }
 
+          onState?.("reconnecting");
           const delay = reconnectDelayMs;
           reconnectDelayMs = Math.min(
             reconnectDelayMs * 2,

@@ -48,9 +48,9 @@ describe("run", () => {
     running = await start();
 
     expect(builtCount()).toBe(1);
-    expect(transport.events).toEqual(["onClose", "onMessage", "connect"]);
+    expect(transport.events).toEqual(["start"]);
     expect(transport.texts).toEqual([
-      { chatId: `${OWNER_PHONE}@s.whatsapp.net`, text: "[INICIO]" },
+      { chatId: OWNER_PHONE, text: "[INICIO]" },
     ]);
   });
 

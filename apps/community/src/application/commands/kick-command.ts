@@ -7,6 +7,7 @@ import type {
 } from "../../domain/command";
 import { Rank } from "../../domain/user";
 import type { CommandDeps } from "../command-deps";
+import { phoneOf } from "../services/phone-of";
 import {
   MESSAGES,
   formatModerationDailyCap,
@@ -27,7 +28,7 @@ export class KickCommand extends BaseCommand {
   };
 
   constructor(
-    private readonly deps: Pick<CommandDeps, "sender" | "moderation">
+    private readonly deps: Pick<CommandDeps, "messaging" | "moderation">
   ) {
     super();
   }
@@ -40,22 +41,20 @@ export class KickCommand extends BaseCommand {
       };
     }
 
-    const { chatId } = context.message;
+    const { chat, sender } = context.message;
+    const { groups, contacts } = this.deps.messaging;
 
     const isOwner = context.user.rank === Rank.OWNER;
-    if (
-      !isOwner &&
-      !(await this.deps.sender.isGroupAdmin(chatId, context.user.phoneNumber))
-    ) {
+    if (!isOwner && !(await groups?.isAdmin(chat, sender))) {
       return {
         type: "error",
         userMessage: MESSAGES.errors.kickAdminOnly,
       };
     }
 
-    const targetUserId = this.getTargetUserId(context);
+    const target = this.getTarget(context);
 
-    if (!targetUserId) {
+    if (!target) {
       return {
         type: "error",
         userMessage:
@@ -63,13 +62,18 @@ export class KickCommand extends BaseCommand {
       };
     }
 
+    const targetId = await phoneOf(contacts, target, chat);
+    const self = groups?.self();
     const reason = context.args.join(" ").trim() || "moderator removal";
-    const decision = this.deps.moderation.evaluateRemoval({
-      chatId,
-      targetId: targetUserId,
+    const removal = {
+      chatId: chat.id,
+      targetId,
       issuerId: context.user.phoneNumber,
-      selfId: this.deps.sender.getSelfId(),
       reason,
+    };
+    const decision = this.deps.moderation.evaluateRemoval({
+      ...removal,
+      selfId: self?.phone ?? self?.id ?? null,
     });
 
     if (decision.action === "refuse") {
@@ -99,24 +103,19 @@ export class KickCommand extends BaseCommand {
     }
 
     try {
-      await this.deps.sender.removeParticipant(chatId, targetUserId);
+      if (!groups) throw new Error("This transport cannot remove members");
+      await groups.remove(chat, target);
       this.deps.moderation.recordRemovalResult({
-        chatId,
-        targetId: targetUserId,
-        issuerId: context.user.phoneNumber,
-        reason,
+        ...removal,
         succeeded: true,
       });
     } catch (error) {
       this.deps.moderation.recordRemovalResult({
-        chatId,
-        targetId: targetUserId,
-        issuerId: context.user.phoneNumber,
-        reason,
+        ...removal,
         succeeded: false,
       });
       log("error", "Failed to remove participant", {
-        chatId,
+        chatId: chat.id,
         error: redactError(error),
       });
       return {

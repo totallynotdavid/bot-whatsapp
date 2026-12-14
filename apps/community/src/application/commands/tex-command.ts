@@ -42,7 +42,11 @@ export class TexCommand extends BaseCommand {
         `\\begin{align*} ${code} \\end{align*}`
       );
       const filePath = await this.deps.tempFiles.saveBuffer(png, "png");
-      return { type: "media", filePath, deleteAfterSend: true };
+      return {
+        type: "media",
+        content: { kind: "image", file: { source: filePath } },
+        cleanupPath: filePath,
+      };
     } catch (error) {
       if (error instanceof LatexCompileError) {
         return { type: "error", userMessage: MESSAGES.errors.texCompileFailed };

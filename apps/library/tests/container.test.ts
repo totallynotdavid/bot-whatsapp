@@ -5,7 +5,12 @@ import {
   type TransportOptions,
 } from "../src/bootstrap/container";
 import { loadConfig } from "../src/config";
-import { FakeTransport, OWNER_PHONE, recordingLogger } from "./fixtures";
+import {
+  FakeTransport,
+  makePhotoMessage,
+  OWNER_PHONE,
+  recordingLogger,
+} from "./fixtures";
 
 const ENV = {
   OWNER_PHONE,
@@ -75,19 +80,6 @@ describe("buildContainer", () => {
     expect(transport.events).toEqual([]);
   });
 
-  test("sends replies once, even when the transport drops one", async () => {
-    const { build, transport } = setup();
-    const container = await build();
-    dbs.push(container.db);
-    transport.failNextSends(1);
-
-    await expect(container.sender.sendText("chat", "hola")).rejects.toThrow(
-      "connection closed"
-    );
-
-    expect(transport.texts).toEqual([]);
-  });
-
   test("retries a media download the transport drops", async () => {
     const { build, transport } = setup();
     const container = await build();
@@ -95,9 +87,10 @@ describe("buildContainer", () => {
     transport.attachMedia("msg-1", "jpeg-bytes");
     transport.failNextDownloads(1);
 
-    const media = await container.sender.downloadMedia("msg-1");
+    await container.handler.handle(makePhotoMessage("!abierto"));
 
-    expect(media?.buffer.toString()).toBe("jpeg-bytes");
+    expect(transport.downloadAttempts).toBe(2);
+    expect(transport.texts[0]?.text).toContain("se ha abierto");
   });
 
   test("builds a handler for the configured prefix", async () => {

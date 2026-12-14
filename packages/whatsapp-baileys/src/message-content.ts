@@ -1,18 +1,6 @@
-import {
-  getContentType,
-  type proto,
-  type WAMessage,
-} from "@whiskeysockets/baileys";
-import type { MediaInfo, MediaType } from "@bot-whatsapp/whatsapp";
+import type { proto, WAMessage } from "@whiskeysockets/baileys";
 
 type IMessage = proto.IMessage;
-
-const MEDIA_TYPE_BY_CONTENT_KEY: Partial<Record<string, MediaType>> = {
-  imageMessage: "image",
-  videoMessage: "video",
-  audioMessage: "audio",
-  documentMessage: "document",
-};
 
 export function unwrapContent(
   content: IMessage | null | undefined
@@ -55,35 +43,6 @@ export function extractContextInfo(
     inner.stickerMessage?.contextInfo ??
     undefined
   );
-}
-
-export function extractMediaType(
-  content: IMessage | null | undefined
-): MediaType | undefined {
-  const inner = unwrapContent(content);
-  const key = getContentType(inner);
-  return key ? MEDIA_TYPE_BY_CONTENT_KEY[key] : undefined;
-}
-
-// Reads the size and mimetype the message already carries, without
-// downloading the file.
-export function extractMediaInfo(
-  content: IMessage | null | undefined
-): MediaInfo | null {
-  const inner = unwrapContent(content);
-  const key = getContentType(inner);
-  const media =
-    key === "imageMessage"
-      ? inner?.imageMessage
-      : key === "videoMessage"
-        ? inner?.videoMessage
-        : key === "audioMessage"
-          ? inner?.audioMessage
-          : key === "documentMessage"
-            ? inner?.documentMessage
-            : undefined;
-  if (!media?.mimetype) return null;
-  return { sizeBytes: toNumber(media.fileLength), mimeType: media.mimetype };
 }
 
 // WhatsApp embeds the full quoted message in every reply's contextInfo, so a

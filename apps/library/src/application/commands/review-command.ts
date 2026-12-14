@@ -1,7 +1,9 @@
+import type { ChatRef } from "@bot-whatsapp/transport";
 import type { OpeningPhoto } from "../../domain/attendance";
 import type { Command } from "../../domain/command";
 import { MESSAGES, reviewPhotosFailed } from "../../i18n/es";
 import type { CommandDeps } from "../command-deps";
+import { send, sendText } from "../send";
 
 function startOfDay(date: Date): Date {
   const start = new Date(date);
@@ -28,7 +30,7 @@ function describeError(error: unknown): string {
 }
 
 export function createReviewCommand(deps: CommandDeps): Command {
-  const { sender, attendance, images, log, now } = deps;
+  const { messaging, attendance, images, log, now } = deps;
 
   async function caption(opening: OpeningPhoto): Promise<string> {
     const name = await attendance
@@ -43,13 +45,17 @@ export function createReviewCommand(deps: CommandDeps): Command {
   }
 
   async function sendPhoto(
-    chatId: string,
+    chat: ChatRef,
     opening: OpeningPhoto,
     text: string
   ): Promise<void> {
     const image = await images.download(opening.imageUrl);
     try {
-      await sender.sendMedia(chatId, image.filePath, text);
+      await send(messaging, chat, {
+        kind: "image",
+        file: { source: image.filePath },
+        caption: text,
+      });
     } finally {
       await image.dispose();
     }
@@ -70,12 +76,12 @@ export function createReviewCommand(deps: CommandDeps): Command {
         log("error", "Could not read today's openings", {
           error: describeError(error),
         });
-        await sender.sendText(message.chatId, MESSAGES.reviewFailed);
+        await sendText(messaging, message.chat, MESSAGES.reviewFailed);
         return "failed";
       }
 
       if (openings.length === 0) {
-        await sender.sendText(message.chatId, MESSAGES.nobodyOpened);
+        await sendText(messaging, message.chat, MESSAGES.nobodyOpened);
         return "completed";
       }
 
@@ -83,7 +89,7 @@ export function createReviewCommand(deps: CommandDeps): Command {
       for (const opening of openings) {
         const text = await caption(opening);
         try {
-          await sendPhoto(message.chatId, opening, text);
+          await sendPhoto(message.chat, opening, text);
         } catch (error) {
           log("error", "Could not send an opening photo", {
             imageUrl: opening.imageUrl,
@@ -96,7 +102,7 @@ export function createReviewCommand(deps: CommandDeps): Command {
       if (unsent.length === 0) {
         return "completed";
       }
-      await sender.sendText(message.chatId, reviewPhotosFailed(unsent));
+      await sendText(messaging, message.chat, reviewPhotosFailed(unsent));
       return "failed";
     },
   };

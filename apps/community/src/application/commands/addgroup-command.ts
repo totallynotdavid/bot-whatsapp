@@ -31,7 +31,8 @@ export class AddGroupCommand extends BaseCommand {
       };
     }
 
-    const { chatId, groupName } = context.message;
+    const { chat, chatName: groupName } = context.message;
+    const chatId = chat.id;
 
     if (!groupName) {
       return {

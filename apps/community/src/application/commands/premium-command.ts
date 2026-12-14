@@ -7,6 +7,7 @@ import type {
 import { Rank } from "../../domain/user";
 import { isPhoneNumberValid, normalizePhoneNumber } from "../../domain/message";
 import type { CommandDeps } from "../command-deps";
+import { phoneOf } from "../services/phone-of";
 import { formatPremiumGranted } from "../../i18n/es";
 import { log } from "../../lib/logging/logger";
 
@@ -19,14 +20,16 @@ export class PremiumCommand extends BaseCommand {
     usage: "addpremium <días> (responde a un mensaje)",
   };
 
-  constructor(private readonly deps: Pick<CommandDeps, "userService">) {
+  constructor(
+    private readonly deps: Pick<CommandDeps, "userService" | "messaging">
+  ) {
     super();
   }
 
   async execute(context: CommandContext): Promise<CommandResult> {
-    const targetUserId = this.getTargetUserId(context);
+    const target = this.getTarget(context);
 
-    if (!targetUserId) {
+    if (!target) {
       return {
         type: "error",
         userMessage: "Responde a un mensaje para dar premium.",
@@ -52,7 +55,13 @@ export class PremiumCommand extends BaseCommand {
     }
 
     try {
-      const targetPhone = normalizePhoneNumber(targetUserId);
+      const targetPhone = normalizePhoneNumber(
+        await phoneOf(
+          this.deps.messaging.contacts,
+          target,
+          context.message.chat
+        )
+      );
 
       if (!isPhoneNumberValid(targetPhone)) {
         return {
@@ -75,7 +84,7 @@ export class PremiumCommand extends BaseCommand {
       };
     } catch (error) {
       log("error", "Failed to grant premium", {
-        targetUser: targetUserId,
+        targetUser: target.id,
         error: error instanceof Error ? error.message : String(error),
       });
 

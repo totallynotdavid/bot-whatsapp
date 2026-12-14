@@ -1,7 +1,7 @@
 import { READ_RETRY } from "../../config/constants";
 import type { AttendanceStore } from "../../application/ports/attendance-store";
 import type { ImageDownloader } from "../../application/ports/photo-storage";
-import type { ReplySender } from "../../application/ports/reply-sender";
+import type { Messaging } from "../../application/ports/messaging";
 
 export interface RetryOptions {
   readonly retries?: number;
@@ -53,17 +53,14 @@ export function retryingImageDownloads(
 }
 
 export function retryingMediaDownloads(
-  sender: ReplySender,
+  messaging: Messaging,
   options?: RetryOptions
-): ReplySender {
+): Messaging {
   return {
-    toChatId: (phoneNumber) => sender.toChatId(phoneNumber),
-    sendText: (chatId, text, replyToMessageId) =>
-      sender.sendText(chatId, text, replyToMessageId),
-    sendMedia: (chatId, filePath, caption, replyToMessageId, ...flags) =>
-      sender.sendMedia(chatId, filePath, caption, replyToMessageId, ...flags),
-    sendReaction: (messageId, emoji) => sender.sendReaction(messageId, emoji),
-    downloadMedia: (messageId, signal) =>
-      retry(() => sender.downloadMedia(messageId, signal), options),
+    send: (chat, content, replyTo) => messaging.send(chat, content, replyTo),
+    download: (media, signal) =>
+      retry(() => messaging.download(media, signal), options),
+    parseChat: (input) => messaging.parseChat(input),
+    reactions: messaging.reactions,
   };
 }

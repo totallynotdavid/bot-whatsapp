@@ -25,7 +25,7 @@ export class HelpCommand extends BaseCommand {
 
   async execute(context: CommandContext): Promise<CommandResult> {
     const targetCommandName = context.args[0];
-    const chatId = context.message.chatId;
+    const chatId = context.message.chat.id;
 
     if (targetCommandName) {
       return this.showCommandDetails(

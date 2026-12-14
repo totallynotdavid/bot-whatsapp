@@ -27,7 +27,7 @@ export class FeaturesCommand extends BaseCommand {
 
   async execute(context: CommandContext): Promise<CommandResult> {
     const [actionArg, keyArg] = context.args;
-    const chatId = context.message.chatId;
+    const chatId = context.message.chat.id;
 
     if (!actionArg) {
       const statuses = this.deps.features.statusForChat(chatId);
@@ -75,8 +75,8 @@ export class FeaturesCommand extends BaseCommand {
 
   private async canToggle(context: CommandContext): Promise<boolean> {
     if (context.user.rank >= Rank.OWNER) return true;
-    if (!context.message.isGroup) return false;
-    const group = await this.deps.groups.findByGroupId(context.message.chatId);
+    if (!this.requiresGroup(context)) return false;
+    const group = await this.deps.groups.findByGroupId(context.message.chat.id);
     return group !== null && group.contactNumber === context.user.phoneNumber;
   }
 }

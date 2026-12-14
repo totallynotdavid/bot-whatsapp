@@ -6,6 +6,7 @@ import type {
 } from "../../domain/command";
 import { Rank } from "../../domain/user";
 import type { CommandDeps } from "../command-deps";
+import { phoneOf } from "../services/phone-of";
 import { MESSAGES, formatModerationWarned } from "../../i18n/es";
 
 export class WarnCommand extends BaseCommand {
@@ -19,7 +20,7 @@ export class WarnCommand extends BaseCommand {
   };
 
   constructor(
-    private readonly deps: Pick<CommandDeps, "sender" | "moderation">
+    private readonly deps: Pick<CommandDeps, "messaging" | "moderation">
   ) {
     super();
   }
@@ -32,20 +33,18 @@ export class WarnCommand extends BaseCommand {
       };
     }
 
-    const { chatId } = context.message;
+    const { chat, sender } = context.message;
+    const { groups, contacts } = this.deps.messaging;
     const isOwner = context.user.rank === Rank.OWNER;
-    if (
-      !isOwner &&
-      !(await this.deps.sender.isGroupAdmin(chatId, context.user.phoneNumber))
-    ) {
+    if (!isOwner && !(await groups?.isAdmin(chat, sender))) {
       return {
         type: "error",
         userMessage: MESSAGES.errors.kickAdminOnly,
       };
     }
 
-    const targetUserId = this.getTargetUserId(context);
-    if (!targetUserId) {
+    const target = this.getTarget(context);
+    if (!target) {
       return {
         type: "error",
         userMessage:
@@ -53,7 +52,9 @@ export class WarnCommand extends BaseCommand {
       };
     }
 
-    const selfId = this.deps.sender.getSelfId();
+    const targetUserId = await phoneOf(contacts, target, chat);
+    const self = groups?.self();
+    const selfId = self?.phone ?? self?.id;
     if (selfId && targetUserId === selfId) {
       return {
         type: "error",
@@ -70,7 +71,7 @@ export class WarnCommand extends BaseCommand {
 
     const reason = context.args.join(" ").trim() || "moderator warning";
     const count = this.deps.moderation.issueWarning(
-      chatId,
+      chat.id,
       targetUserId,
       context.user.phoneNumber,
       reason

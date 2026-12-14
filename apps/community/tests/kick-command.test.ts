@@ -11,8 +11,11 @@ import {
   OWNER_PHONE,
   REGULAR_PHONE,
   dm,
+  groupChat,
   inGroup,
   makeBot,
+  refIn,
+  user,
 } from "./fixtures";
 
 const PREMIUM_PHONE = "51911111111";
@@ -29,14 +32,16 @@ const NOT_ADMIN = {
 };
 const KICKED = { type: "text", content: MESSAGES.success.userKicked };
 
+const mention = (phone: string) => ({ mentions: [user(phone)] });
+
 function setup() {
-  const bot = makeBot(({ sender, moderation }) => [
-    new KickCommand({ sender, moderation }),
-    new WarnCommand({ sender, moderation }),
+  const bot = makeBot(({ transport, moderation }) => [
+    new KickCommand({ messaging: transport, moderation }),
+    new WarnCommand({ messaging: transport, moderation }),
   ]);
-  bot.sender.groupMembers.set(
-    GROUP_ID,
-    new Set([
+  bot.transport.setGroup(
+    groupChat(GROUP_ID),
+    [
       OWNER_PHONE,
       REGULAR_PHONE,
       PREMIUM_PHONE,
@@ -46,9 +51,8 @@ function setup() {
       VICTIM_3,
       BYSTANDER,
       BOT_SELF_PHONE,
-    ])
+    ].map((phone) => ({ user: user(phone), isAdmin: phone === GROUP_ADMIN }))
   );
-  bot.sender.groupAdmins.set(GROUP_ID, new Set([GROUP_ADMIN]));
   return bot;
 }
 
@@ -60,7 +64,7 @@ describe("/kick and /warn moderation guardrails", () => {
     await ctx.userService.grantPremium(PREMIUM_PHONE, 30);
   });
 
-  const members = () => ctx.sender.groupMembers.get(GROUP_ID)!;
+  const removed = () => ctx.transport.removed.map((entry) => entry.user.id);
 
   test.each([
     ["regular", REGULAR_PHONE],
@@ -69,34 +73,29 @@ describe("/kick and /warn moderation guardrails", () => {
     "a %s member who is not a group admin is rejected and nobody is removed",
     async (_rank, phone) => {
       const result = await ctx.executor.execute(
-        inGroup(phone, GROUP_ID, "/kick", { mentionedUserIds: [VICTIM] })
+        inGroup(phone, GROUP_ID, "/kick", mention(VICTIM))
       );
 
       expect(result).toEqual(NOT_ADMIN);
-      expect(members().has(VICTIM)).toBe(true);
+      expect(removed()).toEqual([]);
     }
   );
 
   test("first kick warns, and a second kick removes the member and writes the audit log", async () => {
     const first = await ctx.executor.execute(
-      inGroup(GROUP_ADMIN, GROUP_ID, "/kick @victim", {
-        mentionedUserIds: [VICTIM],
-      })
+      inGroup(GROUP_ADMIN, GROUP_ID, "/kick @victim", mention(VICTIM))
     );
     expect(first).toEqual({
       type: "text",
       content: formatModerationWarned(1),
     });
-    expect(members().has(VICTIM)).toBe(true);
+    expect(removed()).toEqual([]);
 
     const second = await ctx.executor.execute(
-      inGroup(GROUP_ADMIN, GROUP_ID, "/kick @victim", {
-        mentionedUserIds: [VICTIM],
-      })
+      inGroup(GROUP_ADMIN, GROUP_ID, "/kick @victim", mention(VICTIM))
     );
     expect(second).toEqual(KICKED);
-    expect(members().has(VICTIM)).toBe(false);
-    expect(members().has(BYSTANDER)).toBe(true);
+    expect(removed()).toEqual([VICTIM]);
 
     expect(ctx.moderation.listLog(GROUP_ID).map((e) => e.outcome)).toEqual([
       "kicked",
@@ -106,9 +105,7 @@ describe("/kick and /warn moderation guardrails", () => {
 
   test("an explicit /warn allows the next /kick to remove at once", async () => {
     const warnResult = await ctx.executor.execute(
-      inGroup(GROUP_ADMIN, GROUP_ID, "/warn @victim spam", {
-        mentionedUserIds: [VICTIM],
-      })
+      inGroup(GROUP_ADMIN, GROUP_ID, "/warn @victim spam", mention(VICTIM))
     );
     expect(warnResult).toEqual({
       type: "text",
@@ -117,19 +114,19 @@ describe("/kick and /warn moderation guardrails", () => {
 
     const kickResult = await ctx.executor.execute(
       inGroup(GROUP_ADMIN, GROUP_ID, "/ban", {
-        quotedMessageId: "quoted-1",
-        quotedUserId: VICTIM,
+        quoted: {
+          ref: refIn(groupChat(GROUP_ID), "quoted-1"),
+          sender: user(VICTIM),
+        },
       })
     );
     expect(kickResult).toEqual(KICKED);
-    expect(members().has(VICTIM)).toBe(false);
+    expect(removed()).toEqual([VICTIM]);
   });
 
   test("refuses removing the bot itself or the caller", async () => {
     const botKick = await ctx.executor.execute(
-      inGroup(GROUP_ADMIN, GROUP_ID, "/kick", {
-        mentionedUserIds: [BOT_SELF_PHONE],
-      })
+      inGroup(GROUP_ADMIN, GROUP_ID, "/kick", mention(BOT_SELF_PHONE))
     );
     expect(botKick).toEqual({
       type: "error",
@@ -137,16 +134,13 @@ describe("/kick and /warn moderation guardrails", () => {
     });
 
     const selfKick = await ctx.executor.execute(
-      inGroup(GROUP_ADMIN, GROUP_ID, "/kick", {
-        mentionedUserIds: [GROUP_ADMIN],
-      })
+      inGroup(GROUP_ADMIN, GROUP_ID, "/kick", mention(GROUP_ADMIN))
     );
     expect(selfKick).toEqual({
       type: "error",
       userMessage: MESSAGES.errors.moderationSelfRefused,
     });
-    expect(members().has(BOT_SELF_PHONE)).toBe(true);
-    expect(members().has(GROUP_ADMIN)).toBe(true);
+    expect(removed()).toEqual([]);
   });
 
   test("enforces the per-group daily removal cap", async () => {
@@ -154,41 +148,38 @@ describe("/kick and /warn moderation guardrails", () => {
 
     expect(
       await ctx.executor.execute(
-        inGroup(OWNER_PHONE, GROUP_ID, "/kick", { mentionedUserIds: [VICTIM] })
+        inGroup(OWNER_PHONE, GROUP_ID, "/kick", mention(VICTIM))
       )
     ).toEqual(KICKED);
     expect(
       await ctx.executor.execute(
-        inGroup(OWNER_PHONE, GROUP_ID, "/kick", {
-          mentionedUserIds: [VICTIM_2],
-        })
+        inGroup(OWNER_PHONE, GROUP_ID, "/kick", mention(VICTIM_2))
       )
     ).toEqual(KICKED);
 
     const third = await ctx.executor.execute(
-      inGroup(OWNER_PHONE, GROUP_ID, "/kick", {
-        mentionedUserIds: [VICTIM_3],
-      })
+      inGroup(OWNER_PHONE, GROUP_ID, "/kick", mention(VICTIM_3))
     );
     expect(third).toEqual({
       type: "error",
       userMessage: formatModerationDailyCap(2),
     });
-    expect(members().has(VICTIM_3)).toBe(true);
+    expect(removed()).toEqual([VICTIM, VICTIM_2]);
   });
 
   test("admin status in one group gives no power in another", async () => {
     const otherGroup = "120363000000000002@g.us";
-    ctx.sender.groupMembers.set(otherGroup, new Set([GROUP_ADMIN, VICTIM]));
+    ctx.transport.setGroup(groupChat(otherGroup), [
+      { user: user(GROUP_ADMIN), isAdmin: false },
+      { user: user(VICTIM), isAdmin: false },
+    ]);
 
     const result = await ctx.executor.execute(
-      inGroup(GROUP_ADMIN, otherGroup, "/kick", {
-        mentionedUserIds: [VICTIM],
-      })
+      inGroup(GROUP_ADMIN, otherGroup, "/kick", mention(VICTIM))
     );
 
     expect(result).toEqual(NOT_ADMIN);
-    expect(ctx.sender.groupMembers.get(otherGroup)!.has(VICTIM)).toBe(true);
+    expect(removed()).toEqual([]);
   });
 
   test("a failed removal is reported to the user and logged as failed", async () => {
@@ -196,9 +187,7 @@ describe("/kick and /warn moderation guardrails", () => {
     const outsider = "51966666666";
 
     const result = await ctx.executor.execute(
-      inGroup(GROUP_ADMIN, GROUP_ID, "/kick", {
-        mentionedUserIds: [outsider],
-      })
+      inGroup(GROUP_ADMIN, GROUP_ID, "/kick", mention(outsider))
     );
 
     expect(result).toEqual({
@@ -211,7 +200,7 @@ describe("/kick and /warn moderation guardrails", () => {
 
   test("outside a group it is rejected", async () => {
     const result = await ctx.executor.execute(
-      dm(OWNER_PHONE, "/kick", { mentionedUserIds: [VICTIM] })
+      dm(OWNER_PHONE, "/kick", mention(VICTIM))
     );
 
     expect(result).toEqual({

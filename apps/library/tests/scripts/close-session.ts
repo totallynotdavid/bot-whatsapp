@@ -25,7 +25,7 @@ process.on("exit", () => {
 });
 
 for (const trigger of process.argv.slice(2)) {
-  if (trigger === "close") transport.endSession(new Error("logged out"));
+  if (trigger === "close") void transport.endSession("logged out");
   else process.emit("SIGTERM");
 }
 

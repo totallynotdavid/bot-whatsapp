@@ -2,9 +2,13 @@ import { describe, expect, test } from "vitest";
 import { SayCommand } from "../src/application/commands/say-command";
 import type { TextToSpeech } from "../src/application/ports/text-to-speech";
 import { MESSAGES } from "../src/i18n/es";
-import { REGULAR_PHONE, dm, makeBot } from "./fixtures";
+import { REGULAR_PHONE, directChat, dm, makeBot, refIn } from "./fixtures";
 
 const AUDIO_PATH = "/tmp/fake-voice-note.ogg";
+const QUOTED = {
+  ref: refIn(directChat(REGULAR_PHONE), "quoted-1"),
+  text: "texto citado",
+};
 
 class FakeTextToSpeech implements TextToSpeech {
   readonly calls: { text: string; voice?: string }[] = [];
@@ -36,9 +40,8 @@ const USAGE = {
 function voiceNote(followUpText: string) {
   return {
     type: "media",
-    filePath: AUDIO_PATH,
-    sendAudioAsVoice: true,
-    deleteAfterSend: true,
+    content: { kind: "audio", file: { source: AUDIO_PATH }, voice: true },
+    cleanupPath: AUDIO_PATH,
     followUpText,
   };
 }
@@ -71,8 +74,7 @@ describe("/say command", () => {
 
     await executor.execute(
       dm(REGULAR_PHONE, "/say -echo", {
-        quotedMessageId: "quoted-1",
-        quotedBody: "texto citado",
+        quoted: QUOTED,
       })
     );
 
@@ -82,9 +84,7 @@ describe("/say command", () => {
   test("arguments win over a quoted message", async () => {
     const { executor, speech } = setup();
 
-    await executor.execute(
-      dm(REGULAR_PHONE, "/say hola", { quotedBody: "texto citado" })
-    );
+    await executor.execute(dm(REGULAR_PHONE, "/say hola", { quoted: QUOTED }));
 
     expect(speech.calls[0]!.text).toBe("hola");
   });
