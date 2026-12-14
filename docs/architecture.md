@@ -10,6 +10,7 @@ lint and test workflows.
 | --------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `packages/transport`        | The transport contract, its in-memory fake, the `--repl` loop and the shared contract tests.         |
 | `packages/whatsapp-baileys` | The Baileys transport, with SQLite message persistence (`baileys_messages`).                         |
+| `packages/whatsapp-cloud`   | The Meta Cloud API transport: webhook handler and Graph calls. No app uses it yet.                   |
 | `packages/core`             | Command dispatch, received-message dedupe, the persistent send queue and shutdown.                   |
 | `packages/whatsapp`         | Logger, SQLite helper, feature registry, moderation guard, media converter and queue.                |
 | `apps/community`            | Community WhatsApp bot (`/sticker`, `/say`, `/tex`, `/kick`, `/warn`, `/features`, group gating).    |
@@ -48,7 +49,8 @@ read an id. A send does not throw when the network refuses it: it returns
 (reactions, groups, edits, webhooks) is an optional property of the transport.
 
 A [shared contract suite](../packages/transport/src/testing.ts) runs against the
-fake and against `BaileysTransport` with a mocked socket.
+fake, against `BaileysTransport` with a mocked socket and against
+`CloudTransport` with a Graph API in memory.
 
 Apps identify users by phone number. WhatsApp addresses many groups by LID, an
 opaque id. The Baileys transport finds the phone number in the message key or in
@@ -63,6 +65,26 @@ failing error's class, because its context objects hold ids and message content.
 `packages/whatsapp-baileys/src/message-store.ts` caches recent messages in the
 `baileys_messages` SQLite table (up to 2000 rows, preserving binary `Uint8Array`
 keys) so reactions, quotes, and downloads work across process restarts.
+
+### Cloud API
+
+The app serves
+[`CloudTransport.webhook`](../packages/whatsapp-cloud/src/transport.ts) on the
+URL registered with Meta. It answers 200 only after the bot has taken every
+event, so Meta delivers again after a failure or during shutdown. It reads only
+the events of its own phone number. Subscribe the `messages` field, and
+`smb_message_echoes` for what the business writes in its phone app.
+
+The Cloud API limits what the transport can do:
+
+- Chats are direct only, addressed by phone number. A sender known only by a
+  business-scoped user id is skipped and logged.
+- Free-form sends work for 24 hours after the person's last message. Outside it,
+  send a template.
+- A quoted message is a ref without its content, and media has no size until it
+  is downloaded.
+- A voice note must be Ogg Opus, which the transport does not convert.
+- The Graph version defaults to `v26.0` and is an option.
 
 ## Core
 

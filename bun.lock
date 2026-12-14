@@ -77,6 +77,14 @@
         "@types/mime-types": "^3.0.1",
       },
     },
+    "packages/whatsapp-cloud": {
+      "name": "@bot-whatsapp/whatsapp-cloud",
+      "version": "0.0.0",
+      "dependencies": {
+        "@bot-whatsapp/transport": "workspace:*",
+        "zod": "^4.6.7",
+      },
+    },
   },
   "packages": {
     "@borewit/text-codec": ["@borewit/text-codec@0.2.3", "", {}, "sha512-49CycTz1aAZmvFcwkeFyhud1HUmRIB5Tabf7ALV+VA4Iu85MTfz2cUwzPagMFAdVBvrWdkCxG67I30tUwwpKsw=="],
@@ -92,6 +100,8 @@
     "@bot-whatsapp/whatsapp": ["@bot-whatsapp/whatsapp@workspace:packages/whatsapp"],
 
     "@bot-whatsapp/whatsapp-baileys": ["@bot-whatsapp/whatsapp-baileys@workspace:packages/whatsapp-baileys"],
+
+    "@bot-whatsapp/whatsapp-cloud": ["@bot-whatsapp/whatsapp-cloud@workspace:packages/whatsapp-cloud"],
 
     "@cacheable/memory": ["@cacheable/memory@2.2.0", "", { "dependencies": { "@cacheable/utils": "^2.5.0", "@keyv/bigmap": "^1.3.1", "hookified": "^1.15.1", "keyv": "^5.6.0" } }, "sha512-CTLKqLItRCEixEAewD3/j9DB3/o96gpTPD4eJ1v+DGOlxZRZncRQkGYqqnAGCscYd6RNeXfGeiuCphsPtqyIfQ=="],
 

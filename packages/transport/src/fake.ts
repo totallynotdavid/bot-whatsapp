@@ -55,6 +55,7 @@ export interface FakeInput {
   readonly quoted?: Message;
   // Written on the account owner's phone.
   readonly own?: boolean;
+  readonly unreadable?: boolean;
 }
 
 export interface FakeSend {
@@ -230,6 +231,7 @@ export class FakeTransport implements Transport {
         text: quoted.text,
         media: quoted.media,
       },
+      unreadable: input.unreadable,
     };
 
     await this.emit({
