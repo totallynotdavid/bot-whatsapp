@@ -39,6 +39,14 @@
         "zod": "^4.6.7",
       },
     },
+    "packages/core": {
+      "name": "@bot-whatsapp/core",
+      "version": "0.0.0",
+      "dependencies": {
+        "@bot-whatsapp/transport": "workspace:*",
+        "@bot-whatsapp/whatsapp": "workspace:*",
+      },
+    },
     "packages/transport": {
       "name": "@bot-whatsapp/transport",
       "version": "0.0.0",
@@ -72,6 +80,8 @@
     "@borewit/text-codec": ["@borewit/text-codec@0.2.3", "", {}, "sha512-49CycTz1aAZmvFcwkeFyhud1HUmRIB5Tabf7ALV+VA4Iu85MTfz2cUwzPagMFAdVBvrWdkCxG67I30tUwwpKsw=="],
 
     "@bot-whatsapp/community": ["@bot-whatsapp/community@workspace:apps/community"],
+
+    "@bot-whatsapp/core": ["@bot-whatsapp/core@workspace:packages/core"],
 
     "@bot-whatsapp/library": ["@bot-whatsapp/library@workspace:apps/library"],
 
