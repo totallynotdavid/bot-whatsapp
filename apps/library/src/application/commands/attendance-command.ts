@@ -1,4 +1,4 @@
-import { text, type Command, type CommandInput } from "@bot-whatsapp/core";
+import { text, type Command, type CommandInput } from "@risinghq/whatsapp";
 import type { AttendanceAction } from "../../domain/attendance";
 import { MESSAGES } from "../../i18n/es";
 import type { CommandDeps } from "../command-deps";

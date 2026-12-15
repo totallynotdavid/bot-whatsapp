@@ -1,7 +1,7 @@
 # Database
 
 Both apps store all state in a single SQLite file (`DB_PATH`, WAL journal mode,
-foreign keys enabled) opened through `@bot-whatsapp/whatsapp/sqlite`. Tables are
+foreign keys enabled) opened through `@risinghq/whatsapp/sqlite`. Tables are
 created automatically on first run.
 
 ## Community bot tables (`apps/community`)
@@ -23,17 +23,17 @@ created automatically on first run.
   failure audit rows
   ([`sqlite-event-log.ts`](../apps/library/src/infrastructure/sqlite/sqlite-event-log.ts)).
 
-## Core tables (`@bot-whatsapp/core`, both apps)
+## Core tables (`@risinghq/whatsapp`, both apps)
 
 - `core_inbox` (`channel`, `chat_id`, `id`, `at`): Messages already run, kept
-  seven days ([`inbox.ts`](../packages/core/src/inbox.ts)).
+  seven days ([`inbox.ts`](../packages/whatsapp/src/core/inbox.ts)).
 - `core_seen` (`channel`, `chat_id`, `at`): When each chat last wrote, for the
   reply window.
 - `core_outbox`: Queued and finished sends with their attempts and failure
   reason. Finished rows are kept seven days
-  ([`outbox.ts`](../packages/core/src/outbox.ts)).
+  ([`outbox.ts`](../packages/whatsapp/src/core/outbox.ts)).
 
-## Toolkit tables (`@bot-whatsapp/whatsapp` and `@bot-whatsapp/whatsapp-baileys`)
+## Toolkit tables
 
 - `feature_switches` (`chat_id`, `feature_key`, `enabled`, `updated_at`):
   Per-chat feature toggle overrides (`packages/whatsapp/src/features.ts`).
@@ -43,4 +43,4 @@ created automatically on first run.
 - `baileys_messages` (`id`, `payload`, `seq`): Persistent cache of up to 2000
   recent WhatsApp messages (preserving binary `Uint8Array` media keys) so
   replies, reactions, and media downloads survive restarts
-  (`packages/whatsapp-baileys/src/message-store.ts`).
+  (`packages/whatsapp/src/baileys/message-store.ts`).

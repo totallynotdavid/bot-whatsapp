@@ -1,5 +1,5 @@
-import type { MediaRef, MessageRef } from "@bot-whatsapp/transport";
-import { tool } from "@bot-whatsapp/core";
+import type { MediaRef, MessageRef } from "@risinghq/whatsapp/transport";
+import { tool } from "@risinghq/whatsapp";
 import { z } from "zod";
 import { BaseCommand } from "./base-command";
 import type {
@@ -14,7 +14,7 @@ import {
   validateMedia,
 } from "../../lib/validation/media-validator";
 import { log } from "../../lib/logging/logger";
-import { redactError } from "@bot-whatsapp/whatsapp";
+import { redactError } from "@risinghq/whatsapp/logger";
 
 const ANIMATED_MIME_TYPES: ReadonlySet<string> = new Set([
   "video/mp4",

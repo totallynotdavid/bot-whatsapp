@@ -1,6 +1,6 @@
-import type { Message as Received } from "@bot-whatsapp/transport";
+import type { Message as Received } from "@risinghq/whatsapp/transport";
 
-export type { MediaType } from "@bot-whatsapp/transport";
+export type { MediaType } from "@risinghq/whatsapp/transport";
 
 export interface Message extends Received {
   // The key users are stored under.

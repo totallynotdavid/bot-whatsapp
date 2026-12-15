@@ -1,4 +1,4 @@
-import type { Logger } from "@bot-whatsapp/whatsapp";
+import type { Logger } from "@risinghq/whatsapp/logger";
 import type { AttendanceStore } from "./ports/attendance-store";
 import type { MediaSource } from "./ports/media-source";
 import type { ImageDownloader, PhotoStorage } from "./ports/photo-storage";

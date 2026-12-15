@@ -27,7 +27,7 @@ describe("openDatabase", () => {
   });
 
   test("creates parent directories for file-backed databases", () => {
-    const dir = mkdtempSync(join(tmpdir(), "bot-whatsapp-sqlite-"));
+    const dir = mkdtempSync(join(tmpdir(), "whatsapp-sqlite-"));
     try {
       const dbPath = join(dir, "nested", "bot.sqlite");
       const db = openDatabase(dbPath);

@@ -1,4 +1,4 @@
-import type { DatabaseSync } from "@bot-whatsapp/whatsapp/sqlite";
+import type { DatabaseSync } from "@risinghq/whatsapp/sqlite";
 import {
   GroupAlreadyRegisteredError,
   type GroupStore,

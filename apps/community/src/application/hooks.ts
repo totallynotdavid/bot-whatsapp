@@ -1,6 +1,6 @@
-import type { CommandInput, Hooks, Result } from "@bot-whatsapp/core";
-import type { FeatureRegistry } from "@bot-whatsapp/whatsapp/features";
-import type { RateLimiter } from "@bot-whatsapp/whatsapp/runtime";
+import type { CommandInput, Hooks, Result } from "@risinghq/whatsapp";
+import type { FeatureRegistry } from "@risinghq/whatsapp/features";
+import type { RateLimiter } from "@risinghq/whatsapp/runtime";
 import {
   MAX_COMMAND_SUGGESTIONS,
   MIN_COMMAND_SIMILARITY,

@@ -1,10 +1,14 @@
-import { FakeTransport, type FakeInput } from "@bot-whatsapp/transport/fake";
-import type { ChatRef, MessageRef, UserRef } from "@bot-whatsapp/transport";
-import { Bot, type Router } from "@bot-whatsapp/core";
-import { FeatureRegistry } from "@bot-whatsapp/whatsapp/features";
-import { ModerationGuard } from "@bot-whatsapp/whatsapp/moderation";
-import { BoundedQueue, type RateLimiter } from "@bot-whatsapp/whatsapp/runtime";
-import { openDatabase, type DatabaseSync } from "@bot-whatsapp/whatsapp/sqlite";
+import { FakeTransport, type FakeInput } from "@risinghq/whatsapp/fake";
+import type {
+  ChatRef,
+  MessageRef,
+  UserRef,
+} from "@risinghq/whatsapp/transport";
+import { Bot, type Router } from "@risinghq/whatsapp";
+import { FeatureRegistry } from "@risinghq/whatsapp/features";
+import { ModerationGuard } from "@risinghq/whatsapp/moderation";
+import { BoundedQueue, type RateLimiter } from "@risinghq/whatsapp/runtime";
+import { openDatabase, type DatabaseSync } from "@risinghq/whatsapp/sqlite";
 import type { CommandHandler, CommandResult } from "../src/domain/command";
 import type { Message } from "../src/domain/message";
 import { APP_FEATURES } from "../src/application/features";

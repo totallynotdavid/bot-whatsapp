@@ -6,8 +6,8 @@ This covers how to set up the workspace, check a change, and add a command.
 ## Set up
 
 ```bash
-git clone https://github.com/totallynotdavid/bot-whatsapp
-cd bot-whatsapp
+git clone https://github.com/risinghq/whatsapp
+cd whatsapp
 mise install
 bun install --frozen-lockfile
 ```
@@ -40,9 +40,10 @@ Tests live in each package and app under `tests/`. They run real SQLite
 repositories in memory (`openDatabase(":memory:")`) and use `FakeTransport`
 instead of connecting to WhatsApp.
 
-The transport packages run a shared contract test suite
-(`packages/transport/src/testing.ts`) against both `FakeTransport` and
-`BaileysTransport` (with a mocked socket).
+The transports run a shared contract test suite
+(`packages/whatsapp/src/transport/testing.ts`) against `FakeTransport`,
+`BaileysTransport` (with a mocked socket) and `CloudTransport` (with a Graph API
+in memory).
 
 ## Add a command
 

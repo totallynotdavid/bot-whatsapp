@@ -1,4 +1,4 @@
-import { redactError, redactPhone } from "@bot-whatsapp/whatsapp";
+import { redactError, redactPhone } from "@risinghq/whatsapp/logger";
 import type { Message } from "../../domain/message";
 import { log } from "../../lib/logging/logger";
 import type { Messaging } from "../ports/messaging";

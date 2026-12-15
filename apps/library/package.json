@@ -1,5 +1,5 @@
 {
-  "name": "@bot-whatsapp/library",
+  "name": "library-bot",
   "version": "0.2.0",
   "private": true,
   "description": "Library attendance WhatsApp bot with SQLite and local photo storage",
@@ -13,11 +13,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@bot-whatsapp/core": "workspace:*",
-    "@bot-whatsapp/mcp": "workspace:*",
-    "@bot-whatsapp/transport": "workspace:*",
-    "@bot-whatsapp/whatsapp": "workspace:*",
-    "@bot-whatsapp/whatsapp-baileys": "workspace:*",
+    "@modelcontextprotocol/server": "^2.5.0",
+    "@risinghq/whatsapp": "workspace:*",
+    "@whiskeysockets/baileys": "7.1.0",
     "zod": "^4.6.7"
   }
 }

@@ -1,4 +1,4 @@
-import { text, tool, type Command, type Result } from "@bot-whatsapp/core";
+import { text, tool, type Command, type Result } from "@risinghq/whatsapp";
 import { z } from "zod";
 import { isOpen } from "../../domain/attendance";
 import { libraryOpenBy, MESSAGES } from "../../i18n/es";

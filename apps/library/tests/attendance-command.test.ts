@@ -1,4 +1,4 @@
-import type { Message } from "@bot-whatsapp/transport";
+import type { Message } from "@risinghq/whatsapp/transport";
 import { describe, expect, test } from "vitest";
 import {
   GROUP_CHAT,

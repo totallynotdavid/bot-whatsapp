@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openDatabase } from "@bot-whatsapp/whatsapp/sqlite";
+import { openDatabase } from "@risinghq/whatsapp/sqlite";
 import { describe, expect, test } from "vitest";
 import { SqliteAttendanceStore } from "../src/infrastructure/sqlite/sqlite-attendance-store";
 import { SqliteEventLog } from "../src/infrastructure/sqlite/sqlite-event-log";

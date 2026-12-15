@@ -1,5 +1,5 @@
-import { toOggOpus } from "@bot-whatsapp/whatsapp/media";
-import { withTimeout } from "@bot-whatsapp/whatsapp/timeout";
+import { toOggOpus } from "@risinghq/whatsapp/media";
+import { withTimeout } from "@risinghq/whatsapp/timeout";
 import type { TempStore } from "../../application/ports/temp-store";
 import type { TextToSpeech } from "../../application/ports/text-to-speech";
 import { TIMEOUTS } from "../../config/constants";

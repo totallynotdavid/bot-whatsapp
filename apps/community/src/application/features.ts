@@ -1,4 +1,4 @@
-import type { FeatureDefinition } from "@bot-whatsapp/whatsapp/features";
+import type { FeatureDefinition } from "@risinghq/whatsapp/features";
 
 export const APP_FEATURES: readonly FeatureDefinition[] = [
   {

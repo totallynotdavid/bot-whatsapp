@@ -1,5 +1,5 @@
-import { Bot } from "@bot-whatsapp/core";
-import { openDatabase } from "@bot-whatsapp/whatsapp/sqlite";
+import { Bot } from "@risinghq/whatsapp";
+import { openDatabase } from "@risinghq/whatsapp/sqlite";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   createNotifyHandler,

@@ -1,7 +1,7 @@
 # Commands
 
-This page documents commands in `apps/community` (`@bot-whatsapp/community`).
-For `apps/library`, see [Library bot](library-bot.md).
+This page documents commands in `apps/community`. For `apps/library`, see
+[Library bot](library-bot.md).
 
 Messages starting with `COMMAND_PREFIX` (`/` by default) invoke a command.
 Command names and aliases ignore case, replies are in Spanish, and unknown

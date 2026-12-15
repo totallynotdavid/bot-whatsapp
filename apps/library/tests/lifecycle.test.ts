@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { Bot } from "@bot-whatsapp/core";
-import { openDatabase } from "@bot-whatsapp/whatsapp/sqlite";
+import { Bot } from "@risinghq/whatsapp";
+import { openDatabase } from "@risinghq/whatsapp/sqlite";
 import { describe, expect, test, vi } from "vitest";
 import { start, stop } from "../src/bootstrap/lifecycle";
 import { FakeTransport, OWNER_PHONE, recordingLogger } from "./fixtures";

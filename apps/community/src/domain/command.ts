@@ -1,5 +1,5 @@
-import type { Tool } from "@bot-whatsapp/core";
-import type { Outgoing } from "@bot-whatsapp/transport";
+import type { Tool } from "@risinghq/whatsapp";
+import type { Outgoing } from "@risinghq/whatsapp/transport";
 import type { Rank } from "./user";
 import type { User } from "./user";
 import type { Message } from "./message";

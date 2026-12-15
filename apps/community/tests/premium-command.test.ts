@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { UserRef } from "@bot-whatsapp/transport";
+import type { UserRef } from "@risinghq/whatsapp/transport";
 import { PremiumCommand } from "../src/application/commands/premium-command";
 import { Rank } from "../src/domain/user";
 import { formatPermissionDenied, formatPremiumGranted } from "../src/i18n/es";

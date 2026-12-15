@@ -59,7 +59,7 @@ async function runBinary(
 }
 
 async function withScratchDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
-  const dir = await mkdtemp(join(tmpdir(), "bot-whatsapp-media-"));
+  const dir = await mkdtemp(join(tmpdir(), "whatsapp-media-"));
   try {
     return await fn(dir);
   } finally {

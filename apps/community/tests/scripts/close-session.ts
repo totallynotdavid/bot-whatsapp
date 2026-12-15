@@ -1,6 +1,6 @@
-import { FakeTransport } from "@bot-whatsapp/transport/fake";
-import { Bot, setupGracefulShutdown } from "@bot-whatsapp/core";
-import { openDatabase } from "@bot-whatsapp/whatsapp/sqlite";
+import { FakeTransport } from "@risinghq/whatsapp/fake";
+import { Bot, setupGracefulShutdown } from "@risinghq/whatsapp";
+import { openDatabase } from "@risinghq/whatsapp/sqlite";
 import { createShutdown, start } from "../../src/bootstrap/lifecycle";
 import { log } from "../../src/lib/logging/logger";
 import { loadTestConfig } from "../fixtures";

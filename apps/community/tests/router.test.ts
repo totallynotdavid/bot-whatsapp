@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { json } from "node:stream/consumers";
 import type { AddressInfo } from "node:net";
-import { RateLimiter } from "@bot-whatsapp/whatsapp/runtime";
+import { RateLimiter } from "@risinghq/whatsapp/runtime";
 import { afterEach, describe, expect, test } from "vitest";
 import { createCommands } from "../src/application/commands";
 import { limitRouter } from "../src/application/limited-router";

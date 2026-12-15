@@ -1,4 +1,4 @@
-import { redactError } from "@bot-whatsapp/whatsapp";
+import { redactError } from "@risinghq/whatsapp/logger";
 import { BaseCommand } from "./base-command";
 import type {
   CommandMetadata,

@@ -1,5 +1,5 @@
-import { redactError, redactPhone } from "@bot-whatsapp/whatsapp";
-import type { DatabaseSync } from "@bot-whatsapp/whatsapp/sqlite";
+import { redactError, redactPhone } from "@risinghq/whatsapp/logger";
+import type { DatabaseSync } from "@risinghq/whatsapp/sqlite";
 import type { EventLog } from "../../application/ports/event-log";
 
 export class SqliteEventLog implements EventLog {

@@ -1,10 +1,10 @@
-import { Bot } from "@bot-whatsapp/core";
-import { createMcpEndpoint } from "@bot-whatsapp/mcp";
-import type { Transport } from "@bot-whatsapp/transport";
-import { FakeTransport } from "@bot-whatsapp/transport/fake";
-import type { Logger, QrHandler } from "@bot-whatsapp/whatsapp";
-import { openDatabase, type DatabaseSync } from "@bot-whatsapp/whatsapp/sqlite";
-import { renderQrToTerminal } from "@bot-whatsapp/whatsapp/terminal-qr";
+import { Bot } from "@risinghq/whatsapp";
+import { createMcpEndpoint } from "@risinghq/whatsapp/mcp";
+import type { Transport } from "@risinghq/whatsapp/transport";
+import { FakeTransport } from "@risinghq/whatsapp/fake";
+import type { Logger, QrHandler } from "@risinghq/whatsapp/logger";
+import { openDatabase, type DatabaseSync } from "@risinghq/whatsapp/sqlite";
+import { renderQrToTerminal } from "@risinghq/whatsapp/terminal-qr";
 import { createLibraryModule } from "../application/commands";
 import { createLibraryHooks } from "../application/hooks";
 import type { Config } from "../config";
@@ -46,8 +46,7 @@ export interface TransportOptions {
 export type BaileysFactory = (options: TransportOptions) => Promise<Transport>;
 
 const defaultBaileysFactory: BaileysFactory = async (options) => {
-  const { createBaileysTransport } =
-    await import("@bot-whatsapp/whatsapp-baileys");
+  const { createBaileysTransport } = await import("@risinghq/whatsapp/baileys");
   return createBaileysTransport(options);
 };
 

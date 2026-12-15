@@ -34,7 +34,7 @@ describe("media converters", () => {
   });
 
   test("toSticker encodes an animated MP4 as animated WebP within the byte ceiling", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "bot-whatsapp-media-test-"));
+    const dir = await mkdtemp(join(tmpdir(), "whatsapp-media-test-"));
     try {
       const mp4Path = join(dir, "sample.mp4");
       await execFileAsync("ffmpeg", [
@@ -61,7 +61,7 @@ describe("media converters", () => {
   });
 
   test("toOggOpus produces mono 48 kHz Ogg/Opus verified by ffprobe", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "bot-whatsapp-audio-test-"));
+    const dir = await mkdtemp(join(tmpdir(), "whatsapp-audio-test-"));
     try {
       const wavPath = join(dir, "tone.wav");
       await execFileAsync("ffmpeg", [

@@ -1,7 +1,7 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Bot } from "@bot-whatsapp/core";
+import { Bot } from "@risinghq/whatsapp";
 import type {
   ChatRef,
   DownloadedMedia,
@@ -9,10 +9,10 @@ import type {
   MediaRef,
   MediaType,
   Message,
-} from "@bot-whatsapp/transport";
-import { FakeTransport as SharedFakeTransport } from "@bot-whatsapp/transport/fake";
-import type { Logger, LogLevel } from "@bot-whatsapp/whatsapp";
-import { openDatabase } from "@bot-whatsapp/whatsapp/sqlite";
+} from "@risinghq/whatsapp/transport";
+import { FakeTransport as SharedFakeTransport } from "@risinghq/whatsapp/fake";
+import type { Logger, LogLevel } from "@risinghq/whatsapp/logger";
+import { openDatabase } from "@risinghq/whatsapp/sqlite";
 import type { CommandDeps } from "../src/application/command-deps";
 import { createLibraryModule } from "../src/application/commands";
 import { createLibraryHooks } from "../src/application/hooks";
