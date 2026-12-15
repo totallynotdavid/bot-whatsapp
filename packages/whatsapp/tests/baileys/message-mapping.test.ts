@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizePhoneNumber } from "../../src/baileys/message-mapping";
+import { normalizePhoneNumber } from "../../src/transport/whatsapp-web";
 
 describe("normalizePhoneNumber", () => {
   it("removes the JID suffix and device tag", () => {

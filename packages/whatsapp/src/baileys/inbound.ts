@@ -1,7 +1,6 @@
 import {
   getContentType,
   isJidBroadcast,
-  isJidGroup,
   isJidNewsletter,
   jidNormalizedUser,
   proto,
@@ -27,7 +26,11 @@ import {
   toDate,
   unwrapContent,
 } from "./message-content";
-import { normalizePhoneNumber, toJid } from "./message-mapping";
+import {
+  chatRef,
+  normalizePhoneNumber,
+  toJid,
+} from "../transport/whatsapp-web";
 import type { BaileysSocket } from "./socket-types";
 
 const PHONE_HOST = "@s.whatsapp.net";
@@ -63,10 +66,6 @@ const CONTROL_CONTENT = new Set([
   "pinInChatMessage",
   "pollUpdateMessage",
 ]);
-
-export function chatRef(channel: string, jid: string): ChatRef {
-  return { channel, id: jid, kind: isJidGroup(jid) ? "group" : "direct" };
-}
 
 export function messageRef(chat: ChatRef, key: WAMessageKey): MessageRef {
   const token = JSON.stringify({

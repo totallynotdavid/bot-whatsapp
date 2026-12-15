@@ -15,6 +15,8 @@ bun add @risinghq/whatsapp
 | `@risinghq/whatsapp/transport`   | Transport contract                     |
 | `@risinghq/whatsapp/baileys`     | WhatsApp Web adapter                   |
 | `@risinghq/whatsapp/cloud`       | Meta Cloud API adapter                 |
+| `@risinghq/whatsapp/gateway`     | Serves a transport over signed HTTP    |
+| `@risinghq/whatsapp/remote`      | Adapter for a gateway                  |
 | `@risinghq/whatsapp/mcp`         | MCP endpoint                           |
 | `@risinghq/whatsapp/fake`        | In-memory transport for tests          |
 | `@risinghq/whatsapp/repl`        | Terminal chat against a fake transport |
@@ -30,6 +32,6 @@ bun add @risinghq/whatsapp
 
 Install the peer dependency for what you import: `@whiskeysockets/baileys` 7.2.2
 or later for `/baileys`, `@modelcontextprotocol/server` for `/mcp`, `vitest` for
-`/testing`. Add `sharp` to send images with a preview.
+`/testing`. Add `jimp` to set group pictures through `/baileys`.
 
 Documentation: https://github.com/risinghq/whatsapp

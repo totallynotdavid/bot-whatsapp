@@ -6,23 +6,8 @@ import {
   type AnyMessageContent,
 } from "@whiskeysockets/baileys";
 import mime from "mime-types";
-import type {
-  FileInput,
-  Outgoing,
-  OutgoingKind,
-  SendOutcome,
-} from "../transport";
+import type { FileInput, Outgoing, SendOutcome } from "../transport";
 import { NotConnectedError } from "./reconnecting-socket";
-
-// Buttons and templates exist only on the Cloud API.
-export const ACCEPTED: ReadonlySet<OutgoingKind> = new Set([
-  "text",
-  "image",
-  "document",
-  "video",
-  "audio",
-  "sticker",
-]);
 
 const REFUSED_STATUSES: ReadonlySet<number> = new Set([401, 403, 404]);
 
@@ -39,6 +24,22 @@ async function readInput(file: FileInput) {
   };
 }
 
+// The thumbnail a chat shows before the image loads. Baileys computes none when
+// one is given, which spares it a native image library. A file Bun cannot read
+// is still sent, without a thumbnail.
+async function preview(image: Buffer) {
+  try {
+    const { width, height } = await new Bun.Image(image).metadata();
+    const thumbnail = await new Bun.Image(image)
+      .resize(32)
+      .jpeg({ quality: 50 })
+      .toBuffer();
+    return { jpegThumbnail: thumbnail.toString("base64"), width, height };
+  } catch {
+    return { jpegThumbnail: "" };
+  }
+}
+
 export async function toContent(content: Outgoing): Promise<AnyMessageContent> {
   if (content.kind === "buttons" || content.kind === "template") {
     throw new Error(`cannot send ${content.kind}`);
@@ -53,7 +54,12 @@ export async function toContent(content: Outgoing): Promise<AnyMessageContent> {
   const { data, mimetype, name } = await readInput(content.file);
   switch (content.kind) {
     case "image":
-      return { image: data, mimetype, caption: content.caption };
+      return {
+        image: data,
+        mimetype,
+        caption: content.caption,
+        ...(await preview(data)),
+      };
     case "video":
       return {
         video: data,

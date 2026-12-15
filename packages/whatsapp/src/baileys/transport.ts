@@ -25,11 +25,17 @@ import type {
   Transport,
   UserRef,
 } from "../transport";
+import {
+  chatRef,
+  normalizePhoneNumber,
+  parseChat,
+  toJid,
+  WEB_ACCEPTS,
+} from "../transport/whatsapp-web";
 import { toContact } from "./contacts";
 import { createGroupManagement } from "./group-management";
 import { findMember, phoneJid } from "./group-members";
 import {
-  chatRef,
   isConversation,
   messageKey,
   messageRef,
@@ -39,9 +45,8 @@ import {
   userRef,
 } from "./inbound";
 import { buildQuotedMessage, extractContextInfo } from "./message-content";
-import { normalizePhoneNumber, toJid } from "./message-mapping";
 import type { MessageStore } from "./message-store";
-import { ACCEPTED, sendFailure, toContent } from "./outbound";
+import { sendFailure, toContent } from "./outbound";
 import { OwnSends } from "./own-sends";
 import { ResendTracker } from "./resend";
 import type { BaileysConnection } from "./session";
@@ -52,7 +57,6 @@ import type {
   SocketListener,
 } from "./socket-types";
 
-const CHAT_ID_HOSTS = /@(s\.whatsapp\.net|g\.us|lid)$/;
 const GROUP_INFO_TTL_MS = 10 * 60_000;
 // The codes for "no picture set" and "hidden by the person's privacy settings".
 const NO_VISIBLE_PICTURE = new Set<unknown>([404, 401]);
@@ -71,7 +75,7 @@ export interface BaileysTransportDeps {
 
 export class BaileysTransport implements Transport {
   readonly channel: string;
-  readonly accepts = ACCEPTED;
+  readonly accepts = WEB_ACCEPTS;
 
   private sink?: (event: Inbound) => Promise<void>;
   private listeners?: {
@@ -199,12 +203,7 @@ export class BaileysTransport implements Transport {
   }
 
   parseChat(input: string): ChatRef | null {
-    const text = input.trim();
-    if (CHAT_ID_HOSTS.test(text)) return chatRef(this.channel, text);
-    const phone = text.replace(/[\s+()-]/g, "");
-    return /^\d{7,15}$/.test(phone)
-      ? chatRef(this.channel, toJid(phone))
-      : null;
+    return parseChat(this.channel, input);
   }
 
   readonly reactions: Reactions = {

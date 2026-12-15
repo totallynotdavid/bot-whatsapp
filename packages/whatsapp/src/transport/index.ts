@@ -185,6 +185,12 @@ export type SendOutcome =
       readonly reason: string;
     };
 
+export interface SendOptions {
+  // The same for every attempt at one message. A backend that can remember it
+  // sends the message at most once; the others ignore it.
+  readonly key?: string;
+}
+
 export interface DownloadedMedia {
   readonly data: Buffer;
   readonly mimeType: string;
@@ -280,7 +286,8 @@ export interface Transport {
   send(
     chat: ChatRef,
     content: Outgoing,
-    replyTo?: MessageRef
+    replyTo?: MessageRef,
+    options?: SendOptions
   ): Promise<SendOutcome>;
   download(media: MediaRef, signal?: AbortSignal): Promise<DownloadedMedia>;
   // Reads an address a person typed: a phone number or the backend's chat id.

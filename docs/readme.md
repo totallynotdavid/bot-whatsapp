@@ -6,8 +6,8 @@ This manual covers setup, configuration, usage, and internals for
 
 1. [Getting started](getting-started.md): install the toolchain, run the offline
    REPL, or link WhatsApp.
-2. [Configuration](configuration.md): environment variables and defaults for
-   both apps.
+2. [Configuration](configuration.md): environment variables and defaults for the
+   apps and the gateway.
 3. [Commands](commands.md): community bot commands, aliases, ranks, and
    guardrails.
 4. [Library bot](library-bot.md): library attendance commands, local photo
@@ -18,3 +18,4 @@ This manual covers setup, configuration, usage, and internals for
    and shutdown.
 8. [Architecture](architecture.md): workspace layout, layer rules, and transport
    ports.
+9. [Gateway](gateway.md): run a linked account for a client on another machine.
