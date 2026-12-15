@@ -200,6 +200,38 @@ describe("what reaches the app", () => {
     expect(received).toEqual([]);
     expect(store.get("a")).toBeUndefined();
   });
+
+  test("applies a rule on a phone to someone known only by their LID", async () => {
+    const socket = new FakeBaileysSocket();
+    socket.setGroup(GROUP, [
+      { userId: "51900000001", lid: "123456789", isAdmin: false },
+    ]);
+    const received: string[] = [];
+    const transport = createTransport(socket, {
+      ignore: ({ user }) => user.phone === "51900000001",
+    });
+    await transport.start(async (event) => {
+      if (event.kind === "message") received.push(event.message.ref.id);
+    });
+
+    await socket.deliverRaw(text({ remoteJid: "123456789@lid", id: "a" }));
+
+    expect(received).toEqual([]);
+  });
+
+  test("revokes a message named by its stored id as its own", async () => {
+    const socket = new FakeBaileysSocket();
+    const transport = createTransport(socket);
+
+    await transport.edits.revoke({
+      chat: { channel: "whatsapp", id: DIRECT, kind: "direct" },
+      id: "sent",
+    });
+
+    expect(socket.sends[0]?.content).toEqual({
+      delete: { remoteJid: DIRECT, id: "sent", fromMe: true },
+    });
+  });
 });
 
 describe("what a message holds", () => {

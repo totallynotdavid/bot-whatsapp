@@ -33,6 +33,7 @@ import {
   isConversation,
   messageKey,
   messageRef,
+  resolveUser,
   sourceOf,
   toMessage,
   userRef,
@@ -103,7 +104,7 @@ export class BaileysTransport implements Transport {
     const { connection, socket } = this.deps;
     this.sink = sink;
     this.listeners = {
-      upsert: (event) => this.receive(event),
+      upsert: (event) => this.track(this.receive(event)),
       history: (event) => this.receiveHistory(event),
       contacts: (entries) => this.track(this.reportContacts(entries)),
       updates: (entries) => this.track(this.reportContacts(entries)),
@@ -239,7 +240,12 @@ export class BaileysTransport implements Transport {
 
   readonly edits: MessageEdits = {
     revoke: async (ref) => {
-      await this.sendOwn(ref.chat.id, { delete: messageKey(ref) });
+      const key = messageKey(ref);
+      // Only a token says someone else wrote it. A ref rebuilt from a stored
+      // id names a message this number sent.
+      await this.sendOwn(ref.chat.id, {
+        delete: ref.token ? key : { ...key, fromMe: true },
+      });
     },
   };
 
@@ -320,19 +326,37 @@ export class BaileysTransport implements Transport {
     return sent;
   }
 
-  private accepted(raw: WAMessage): boolean {
+  private async accepted(raw: WAMessage): Promise<boolean> {
     return (
       !this.ownSends.has(raw.key.id ?? "") &&
-      !this.deps.ignore?.(sourceOf(this.channel, raw))
+      !(await this.ignored(sourceOf(this.channel, raw)))
     );
+  }
+
+  // A rule that names a phone must also match a person who arrived by their
+  // private id alone.
+  private async ignored(source: {
+    chat: ChatRef;
+    user: UserRef;
+  }): Promise<boolean> {
+    const { ignore, socket } = this.deps;
+    if (!ignore) return false;
+    const { chat, user } = source;
+    if (user.phone || !user.privateId) return ignore(source);
+
+    const known = await resolveUser(socket, user.privateId);
+    return ignore({ chat, user: { ...known, privateId: user.privateId } });
   }
 
   // "append" carries what arrived while this device was offline.
   private async receive({ messages, type }: SocketEvents["messages.upsert"]) {
     if (type !== "notify" && type !== "append") return;
 
+    const verdicts = await Promise.all(
+      messages.map((raw) => this.accepted(raw))
+    );
     const handled = messages
-      .filter((raw) => this.accepted(raw))
+      .filter((_, index) => verdicts[index])
       .map((raw) => {
         this.deps.store.record(raw);
         const quoted = buildQuotedMessage(
@@ -362,7 +386,7 @@ export class BaileysTransport implements Transport {
       if (!contact) continue;
       const { user } = contact;
       const chat = chatRef(this.channel, user.id);
-      if (this.deps.ignore?.({ chat, user })) continue;
+      if (await this.ignored({ chat, user })) continue;
       await this.emit({ kind: "contact", contact });
     }
   }
@@ -384,7 +408,7 @@ export class BaileysTransport implements Transport {
     // Contacts first, so the messages can be shown under their names.
     await this.reportContacts(contacts);
     for (const raw of messages) {
-      if (this.accepted(raw) && isConversation(raw)) {
+      if (isConversation(raw) && (await this.accepted(raw))) {
         await this.deliver(raw, true);
       }
     }
