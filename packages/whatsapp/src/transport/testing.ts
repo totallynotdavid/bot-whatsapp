@@ -50,6 +50,9 @@ export interface TransportTestDriver {
     members: readonly { phone: string; isAdmin: boolean }[]
   ): Promise<{ chat: ChatRef; users: readonly UserRef[] }>;
   removedIds?(): readonly string[];
+
+  // Required when the transport has `edits`.
+  revokedIds?(): readonly string[];
 }
 
 // A group message with a mention, or a direct one where there are no groups.
@@ -318,6 +321,42 @@ export function describeTransportContract(
 
       await groups.remove(chat, member!);
       expect(driver.removedIds!()).toEqual([member!.id]);
+    });
+
+    test("a sent message can be revoked", async () => {
+      const driver = createDriver();
+      const { edits } = driver.transport;
+      if (!edits) return;
+      const message = await receiveOne(driver, ping(driver));
+      const outcome = await driver.transport.send(message.chat, {
+        kind: "text",
+        text: "oops",
+      });
+      if (outcome.kind !== "sent") throw new Error("The send failed");
+
+      await edits.revoke(outcome.ref);
+
+      expect(driver.revokedIds!()).toEqual([outcome.ref.id]);
+    });
+
+    test("a group is listed with its admins and answers per member", async () => {
+      const driver = createDriver();
+      const { groupManagement } = driver.transport;
+      if (!groupManagement) return;
+      await driver.transport.start(async () => {});
+      const { chat, users } = await driver.setGroup!([
+        { phone: "51911111111", isAdmin: true },
+        { phone: "51922222222", isAdmin: false },
+      ]);
+      const [admin, member] = users;
+
+      const [group] = await groupManagement.list();
+
+      expect(group).toMatchObject({ chat, size: 2, selfIsAdmin: false });
+      expect(group?.admins.map((user) => user.id)).toEqual([admin!.id]);
+      expect(
+        await groupManagement.updateMembers(chat, [member!], "remove")
+      ).toEqual([{ user: member, ok: true }]);
     });
 
     test("group operations reject a direct chat", async () => {

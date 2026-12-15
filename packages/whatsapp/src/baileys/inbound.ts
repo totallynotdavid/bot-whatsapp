@@ -92,7 +92,7 @@ export function userRef(jid: string): UserRef {
   return { id: toJid(phone), phone };
 }
 
-function withPrivateId(
+export function withPrivateId(
   user: UserRef,
   ...jids: (string | null | undefined)[]
 ): UserRef {

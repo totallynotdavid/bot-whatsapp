@@ -59,7 +59,7 @@ function incoming(input: DriverMessage, id: string): WAMessage {
 
 function sentRecords(socket: FakeBaileysSocket): SentRecord[] {
   return socket.sends.flatMap(({ jid, content, quotedId }) => {
-    if ("react" in content) return [];
+    if ("react" in content || "delete" in content) return [];
     const kind: OutgoingKind = "text" in content ? "text" : "image";
     const text = "text" in content ? content.text : undefined;
     return [{ chatId: jid, kind, text, replyToId: quotedId }];
@@ -128,6 +128,10 @@ function createDriver(): TransportTestDriver {
         users: members.map(({ phone }) => ({ id: toJid(phone), phone })),
       };
     },
+    revokedIds: () =>
+      socket.sends.flatMap(({ content }) =>
+        "delete" in content ? [content.delete.id ?? ""] : []
+      ),
     // The fake socket records removals without the phone jid's host.
     removedIds: () =>
       socket.events

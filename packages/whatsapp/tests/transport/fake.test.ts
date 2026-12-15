@@ -51,5 +51,6 @@ describeTransportContract("fake", () => {
       return { chat, users };
     },
     removedIds: () => transport.removed.map(({ user }) => user.id),
+    revokedIds: () => transport.revoked.map((ref) => ref.id),
   };
 });

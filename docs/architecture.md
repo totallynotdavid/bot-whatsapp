@@ -52,8 +52,9 @@ Both apps enforce three architecture rules checked by `bun run lint`
 app reaches a chat network. Apps pass chats, users and messages around as refs
 and never read an id. A send does not throw when the network refuses it: it
 returns `sent`, `transient`, `permanent` or `ambiguous`. What only some networks
-can do (reactions, groups, edits, webhooks) is an optional property of the
-transport.
+can do (reactions, groups, group management, edits, contacts, webhooks) is an
+optional property of the transport. A `contact` event carries only the names the
+backend reported, so an app merges it with what it already holds.
 
 A [shared contract suite](../packages/whatsapp/src/transport/testing.ts) runs
 against the fake, against `BaileysTransport` with a mocked socket and against

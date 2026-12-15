@@ -7,14 +7,17 @@ import {
   type MiscMessageGenerationOptions,
   type WAMessage,
 } from "@whiskeysockets/baileys";
+import type { Boom } from "@hapi/boom";
 import type {
   ChatRef,
   Contacts,
   DownloadedMedia,
   GroupAdmin,
+  GroupManagement,
   Inbound,
   Logger,
   MediaRef,
+  MessageEdits,
   MessageRef,
   Outgoing,
   Reactions,
@@ -22,6 +25,8 @@ import type {
   Transport,
   UserRef,
 } from "../transport";
+import { toContact } from "./contacts";
+import { createGroupManagement } from "./group-management";
 import { findMember, phoneJid } from "./group-members";
 import {
   chatRef,
@@ -48,6 +53,8 @@ import type {
 
 const CHAT_ID_HOSTS = /@(s\.whatsapp\.net|g\.us|lid)$/;
 const GROUP_INFO_TTL_MS = 10 * 60_000;
+// The codes for "no picture set" and "hidden by the person's privacy settings".
+const NO_VISIBLE_PICTURE = new Set<unknown>([404, 401]);
 
 export interface BaileysTransportDeps {
   readonly channel: string;
@@ -69,8 +76,11 @@ export class BaileysTransport implements Transport {
   private listeners?: {
     upsert: SocketListener<"messages.upsert">;
     history: SocketListener<"messaging-history.set">;
+    contacts: SocketListener<"contacts.upsert">;
+    updates: SocketListener<"contacts.update">;
   };
   private history = Promise.resolve();
+  readonly groupManagement: GroupManagement;
   private readonly ownSends = new OwnSends();
   private readonly resends: ResendTracker;
   private readonly inFlight = new Set<Promise<void>>();
@@ -82,6 +92,11 @@ export class BaileysTransport implements Transport {
   constructor(private readonly deps: BaileysTransportDeps) {
     this.channel = deps.channel;
     this.resends = new ResendTracker(deps.socket, deps.logger);
+    this.groupManagement = createGroupManagement(
+      deps.channel,
+      deps.socket,
+      (jid) => this.groupInfo.delete(jid)
+    );
   }
 
   async start(sink: (event: Inbound) => Promise<void>): Promise<void> {
@@ -90,9 +105,13 @@ export class BaileysTransport implements Transport {
     this.listeners = {
       upsert: (event) => this.receive(event),
       history: (event) => this.receiveHistory(event),
+      contacts: (entries) => this.track(this.reportContacts(entries)),
+      updates: (entries) => this.track(this.reportContacts(entries)),
     };
     socket.ev.on("messages.upsert", this.listeners.upsert);
     socket.ev.on("messaging-history.set", this.listeners.history);
+    socket.ev.on("contacts.upsert", this.listeners.contacts);
+    socket.ev.on("contacts.update", this.listeners.updates);
     connection.onState?.((state) => {
       void this.emit({ kind: "session", state });
     });
@@ -117,6 +136,8 @@ export class BaileysTransport implements Transport {
       const { ev } = this.deps.socket;
       ev.off("messages.upsert", this.listeners.upsert);
       ev.off("messaging-history.set", this.listeners.history);
+      ev.off("contacts.upsert", this.listeners.contacts);
+      ev.off("contacts.update", this.listeners.updates);
       this.listeners = undefined;
     }
     this.resends.stop();
@@ -216,7 +237,22 @@ export class BaileysTransport implements Transport {
     },
   };
 
+  readonly edits: MessageEdits = {
+    revoke: async (ref) => {
+      await this.sendOwn(ref.chat.id, { delete: messageKey(ref) });
+    },
+  };
+
   readonly contacts: Contacts = {
+    pictureUrl: async (user) => {
+      try {
+        const url = await this.deps.socket.profilePictureUrl(user.id, "image");
+        return url ?? null;
+      } catch (error) {
+        if (NO_VISIBLE_PICTURE.has((error as Boom).data)) return null;
+        throw error;
+      }
+    },
     phoneOf: async (user, chat) => {
       if (user.phone) return user.phone;
       const members = chat.kind === "group" ? await this.members(chat) : [];
@@ -307,28 +343,46 @@ export class BaileysTransport implements Transport {
         if (!isConversation(raw)) return undefined;
         this.followUnreadable(raw);
 
-        const run = this.deliver(raw);
-        this.inFlight.add(run);
-        void run.finally(() => this.inFlight.delete(run));
-        return run;
+        return this.track(this.deliver(raw));
       });
     await Promise.all(handled);
   }
 
+  private track(run: Promise<void>): Promise<void> {
+    this.inFlight.add(run);
+    void run.finally(() => this.inFlight.delete(run));
+    return run;
+  }
+
+  private async reportContacts(
+    entries: SocketEvents["contacts.update"]
+  ): Promise<void> {
+    for (const entry of entries) {
+      const contact = toContact(entry);
+      if (!contact) continue;
+      const { user } = contact;
+      const chat = chatRef(this.channel, user.id);
+      if (this.deps.ignore?.({ chat, user })) continue;
+      await this.emit({ kind: "contact", contact });
+    }
+  }
+
   // One at a time, and not kept in the store: a full history would push out
   // the recent messages that replies and resends need.
-  private receiveHistory({
-    messages,
-  }: SocketEvents["messaging-history.set"]): Promise<void> {
-    this.history = this.deliverAfter(this.history, messages);
+  private receiveHistory(
+    batch: SocketEvents["messaging-history.set"]
+  ): Promise<void> {
+    this.history = this.deliverAfter(this.history, batch);
     return this.history;
   }
 
   private async deliverAfter(
     previous: Promise<void>,
-    messages: readonly WAMessage[]
+    { messages, contacts = [] }: SocketEvents["messaging-history.set"]
   ): Promise<void> {
     await previous;
+    // Contacts first, so the messages can be shown under their names.
+    await this.reportContacts(contacts);
     for (const raw of messages) {
       if (this.accepted(raw) && isConversation(raw)) {
         await this.deliver(raw, true);

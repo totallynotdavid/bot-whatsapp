@@ -98,6 +98,14 @@ export interface Message {
   readonly history?: boolean;
 }
 
+// What the backend knows about a person, from the account's address book and
+// from the name they chose for themselves.
+export interface Contact {
+  readonly user: UserRef;
+  readonly savedName?: string;
+  readonly pushName?: string;
+}
+
 export type DeliveryStatus = "sent" | "delivered" | "read" | "failed";
 
 export type Inbound =
@@ -109,6 +117,8 @@ export type Inbound =
       readonly ref: MessageRef;
       readonly status: DeliveryStatus;
     }
+  // Carries only the fields the backend reported; keep what an earlier one said.
+  | { readonly kind: "contact"; readonly contact: Contact }
   // "ended" means the session is gone for good and the process must restart.
   | {
       readonly kind: "session";
@@ -192,16 +202,64 @@ export interface GroupAdmin {
   self(): UserRef | null;
 }
 
+export interface GroupSummary {
+  readonly chat: ChatRef;
+  readonly name: string;
+  readonly size: number;
+  readonly admins: readonly UserRef[];
+  readonly selfIsAdmin: boolean;
+}
+
+// Only the settings present are changed.
+export interface GroupSettings {
+  readonly onlyAdminsSend?: boolean;
+  readonly onlyAdminsEdit?: boolean;
+  readonly onlyAdminsAdd?: boolean;
+  readonly joinApproval?: boolean;
+}
+
+export type MemberAction = "add" | "remove" | "promote" | "demote";
+
+export type MemberOutcome =
+  | { readonly user: UserRef; readonly ok: true }
+  | { readonly user: UserRef; readonly ok: false; readonly reason: string };
+
+// Every call rejects when the backend refuses it. All but list() and create()
+// also reject for a chat that is not a group.
+export interface GroupManagement {
+  // The groups the account is in.
+  list(): Promise<readonly GroupSummary[]>;
+  create(name: string, members: readonly UserRef[]): Promise<ChatRef>;
+  rename(chat: ChatRef, name: string): Promise<void>;
+  // "" clears the description.
+  describe(chat: ChatRef, description: string): Promise<void>;
+  // Null removes the picture.
+  setPicture(chat: ChatRef, image: Uint8Array | null): Promise<void>;
+  configure(chat: ChatRef, settings: GroupSettings): Promise<void>;
+  // "reset" voids the earlier link. Null when the backend gives none.
+  inviteLink(
+    chat: ChatRef,
+    options?: { readonly reset?: boolean }
+  ): Promise<string | null>;
+  // One outcome for each user: the backend can refuse some and not others.
+  updateMembers(
+    chat: ChatRef,
+    users: readonly UserRef[],
+    action: MemberAction
+  ): Promise<readonly MemberOutcome[]>;
+  leave(chat: ChatRef): Promise<void>;
+}
+
 export interface MessageEdits {
-  // Removes the message for this account only.
-  delete(ref: MessageRef): Promise<void>;
-  // Removes it for everyone.
+  // Removes the message for everyone. Another person's message needs the
+  // account to be an admin of the group.
   revoke(ref: MessageRef): Promise<void>;
 }
 
 export interface Contacts {
   // Null when the backend does not know the number.
   phoneOf(user: UserRef, chat: ChatRef): Promise<string | null>;
+  // Null when the person shows no picture to this account.
   pictureUrl?(user: UserRef): Promise<string | null>;
 }
 
@@ -231,6 +289,7 @@ export interface Transport {
   // Present only when the backend can do it.
   readonly reactions?: Reactions;
   readonly groups?: GroupAdmin;
+  readonly groupManagement?: GroupManagement;
   readonly edits?: MessageEdits;
   readonly contacts?: Contacts;
   readonly webhook?: (request: Request) => Promise<Response>;
