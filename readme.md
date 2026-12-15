@@ -41,6 +41,8 @@ Run the library attendance bot offline with
   a signed webhook handler. No app uses it yet.
 - **Gateway adapters (`@risinghq/whatsapp/gateway`, `/remote`):** Serve a linked
   account over signed HTTP, and use it from another machine as a transport.
+  `@risinghq/whatsapp/wire` holds the wire types, the event signature check and
+  the JSON codec for a client that cannot load Baileys, such as a Worker.
 - **Community bot (`apps/community`):** Stickers (`/sticker`), OpenAI-compatible
   TTS voice notes (`/say`), LaTeX math rendering (`/tex`), moderation (`/kick`,
   `/warn`), per-chat `/features`, and group gating. With an API key, direct

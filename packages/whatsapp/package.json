@@ -1,6 +1,6 @@
 {
   "name": "@risinghq/whatsapp",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "WhatsApp bot core with Baileys and Cloud API transports",
   "license": "MIT",
   "author": "totallynotdavid",
@@ -23,6 +23,7 @@
     "./cloud": "./src/cloud/index.ts",
     "./gateway": "./src/gateway/index.ts",
     "./remote": "./src/remote/index.ts",
+    "./wire": "./src/wire.ts",
     "./mcp": "./src/mcp/index.ts",
     "./logger": "./src/logger.ts",
     "./sqlite": "./src/sqlite.ts",
