@@ -48,11 +48,11 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/server": "^2.5.0",
-    "@whiskeysockets/baileys": "7.1.0"
+    "@whiskeysockets/baileys": "7.1.1"
   },
   "peerDependencies": {
     "@modelcontextprotocol/server": "^2.5.0",
-    "@whiskeysockets/baileys": "7.1.0",
+    "@whiskeysockets/baileys": "7.1.1",
     "vitest": ">=5"
   },
   "peerDependenciesMeta": {
