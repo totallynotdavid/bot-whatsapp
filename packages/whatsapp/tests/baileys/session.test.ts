@@ -4,8 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DisconnectReason } from "@whiskeysockets/baileys";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { MessageStore } from "../../src/baileys/message-store";
 import { ReconnectingBaileysSocket } from "../../src/baileys/reconnecting-socket";
 import { createBaileysConnection } from "../../src/baileys/session";
+import { BaileysTransport } from "../../src/baileys/transport";
 import { FakeRawSocket, recordingLogger } from "./fixtures";
 
 let authDir: string;
@@ -120,4 +122,46 @@ describe("Baileys credentials after a revoked session", () => {
       })
     );
   });
+});
+
+test("the transport reports each change of the session", async () => {
+  const sockets: FakeRawSocket[] = [];
+  const proxy = new ReconnectingBaileysSocket();
+  const connection = createBaileysConnection(
+    proxy,
+    async () => ({
+      saveCreds: () => {},
+      clearCredentials: async () => {},
+      buildSocket: () => {
+        const socket = new FakeRawSocket();
+        sockets.push(socket);
+        return socket;
+      },
+    }),
+    recordingLogger().logger
+  );
+  const transport = new BaileysTransport({
+    channel: "whatsapp",
+    connection,
+    socket: proxy,
+    downloadContent: async () => Buffer.alloc(0),
+    logger: recordingLogger().logger,
+    store: new MessageStore(),
+  });
+  const states: string[] = [];
+  const starting = transport.start(async (event) => {
+    if (event.kind === "session") states.push(event.state);
+  });
+  await vi.waitFor(() => expect(sockets).toHaveLength(1));
+  sockets[0]!.emitOpen();
+  await starting;
+
+  sockets[0]!.emitClose(DisconnectReason.restartRequired);
+  await vi.waitFor(() => expect(sockets).toHaveLength(2), { timeout: 5000 });
+  sockets[1]!.emitOpen();
+  sockets[1]!.emitClose(DisconnectReason.loggedOut);
+
+  await vi.waitFor(() =>
+    expect(states).toEqual(["open", "reconnecting", "open", "ended"])
+  );
 });

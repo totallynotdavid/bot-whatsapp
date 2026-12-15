@@ -1,7 +1,6 @@
 import { rm } from "node:fs/promises";
 import {
   Browsers,
-  downloadMediaMessage,
   fetchLatestBaileysVersion,
   makeWASocket,
   useMultiFileAuthState,
@@ -11,10 +10,10 @@ import type { Transport } from "../transport";
 import type { DatabaseSync } from "../sqlite";
 import type { RawBaileysSocket } from "./connection";
 import { bridgeLibraryLogger } from "./library-logger";
+import { mediaDownloader } from "./media-download";
 import { MessageStore } from "./message-store";
 import { ReconnectingBaileysSocket } from "./reconnecting-socket";
 import { createBaileysConnection, type LibrarySession } from "./session";
-import type { MediaDownloader } from "./socket-types";
 import { BaileysTransport, type BaileysTransportDeps } from "./transport";
 
 const DEFAULT_AUTH_DIR = ".baileys_auth";
@@ -53,17 +52,7 @@ function wire(options: BaileysTransportOptions) {
     options.onQr
   );
 
-  // With the socket, Baileys can ask the sender to upload expired media again.
-  const downloadContent: MediaDownloader = (message) =>
-    downloadMediaMessage(
-      message,
-      "buffer",
-      {},
-      {
-        reuploadRequest: (stale) => proxy.updateMediaMessage(stale),
-        logger: bridgeLibraryLogger(logger),
-      }
-    );
+  const downloadContent = mediaDownloader(proxy, logger);
 
   return { connection, socket: proxy, logger, store, downloadContent };
 }
