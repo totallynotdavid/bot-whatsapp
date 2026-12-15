@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { WAMessage } from "@whiskeysockets/baileys";
+import { proto, type WAMessage } from "@whiskeysockets/baileys";
 import { describe, expect, test } from "vitest";
 import { MessageStore } from "../../src/baileys/message-store";
 import { openDatabase } from "../../src/sqlite";
@@ -55,5 +55,33 @@ describe("MessageStore SQLite persistence", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("a sent message asked for again encodes as it was sent", () => {
+    const db = openDatabase(":memory:");
+    const sent = proto.WebMessageInfo.fromObject({
+      key: {
+        remoteJid: "51999999999@s.whatsapp.net",
+        id: "sent-1",
+        fromMe: true,
+      },
+      message: {
+        extendedTextMessage: {
+          text: "https://example.com",
+          previewType: proto.Message.ExtendedTextMessage.PreviewType.VIDEO,
+        },
+        messageContextInfo: { messageSecret: Uint8Array.from([7, 8, 9]) },
+      },
+    }) as WAMessage;
+    const store = new MessageStore(db);
+    store.record(sent);
+
+    const again = store.forResend(sent.key);
+
+    expect(proto.Message.encode(again!).finish()).toEqual(
+      proto.Message.encode(sent.message!).finish()
+    );
+    expect(store.forResend({ ...sent.key, fromMe: false })).toBeUndefined();
+    db.close();
   });
 });

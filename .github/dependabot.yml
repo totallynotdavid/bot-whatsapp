@@ -13,12 +13,9 @@ updates:
           - minor
           - patch
     ignore:
+      # Follows the major that Baileys depends on: its errors are Boom instances.
       - dependency-name: >-
           @hapi/boom
-      # GHSA-gr39-hf76-ppfv: any caller can rewrite the LID-to-phone mapping.
-      - dependency-name: >-
-          @whiskeysockets/baileys
-        versions: ["7.1.1", "7.2.0", "7.2.1"]
 
   - package-ecosystem: github-actions
     directories:

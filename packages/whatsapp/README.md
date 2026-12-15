@@ -28,8 +28,8 @@ bun add @risinghq/whatsapp
 | `@risinghq/whatsapp/timeout`     | Promise timeout                        |
 | `@risinghq/whatsapp/terminal-qr` | QR code in the terminal                |
 
-Install the peer dependency for what you import: `@whiskeysockets/baileys@7.1.0`
-for `/baileys`, `@modelcontextprotocol/server` for `/mcp`, `vitest` for
-`/testing`.
+Install the peer dependency for what you import: `@whiskeysockets/baileys` 7.2.2
+or later for `/baileys`, `@modelcontextprotocol/server` for `/mcp`, `vitest` for
+`/testing`. Add `sharp` to send images with a preview.
 
 Documentation: https://github.com/risinghq/whatsapp

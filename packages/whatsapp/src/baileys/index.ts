@@ -46,19 +46,20 @@ function wire(options: BaileysTransportOptions) {
   const authDir = options.authDir ?? DEFAULT_AUTH_DIR;
   const proxy = new ReconnectingBaileysSocket();
 
+  const store = new MessageStore(options.db);
   const connection = createBaileysConnection(
     proxy,
-    () => openLibrary(authDir, logger),
+    () => openLibrary(authDir, store, logger),
     logger,
     options.onQr
   );
 
-  const store = new MessageStore(options.db);
   return { connection, socket: proxy, logger, store };
 }
 
 async function openLibrary(
   authDir: string,
+  store: MessageStore,
   logger: Logger
 ): Promise<LibrarySession> {
   const { state, saveCreds } = await useMultiFileAuthState(authDir);
@@ -73,6 +74,7 @@ async function openLibrary(
         auth: state,
         browser: Browsers.ubuntu("Chrome"),
         logger: bridgeLibraryLogger(logger),
+        getMessage: async (key) => store.forResend(key),
       }) as RawBaileysSocket,
   };
 }
