@@ -1,5 +1,5 @@
-import type { Shutdown } from "@bot-whatsapp/core";
-import { createLogger, type Logger } from "@bot-whatsapp/whatsapp";
+import type { Shutdown } from "@risinghq/whatsapp";
+import { createLogger, type Logger } from "@risinghq/whatsapp/logger";
 import { loadConfig } from "../config";
 import {
   buildContainer,

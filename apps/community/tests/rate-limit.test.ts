@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { RateLimiter } from "@bot-whatsapp/whatsapp/runtime";
+import { RateLimiter } from "@risinghq/whatsapp/runtime";
 import { HelpCommand } from "../src/application/commands/help-command";
 import { MESSAGES } from "../src/i18n/es";
 import { OWNER_PHONE, REGULAR_PHONE, dm, makeBot } from "./fixtures";

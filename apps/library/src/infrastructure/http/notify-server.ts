@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
-import type { Delivery, SendRequest } from "@bot-whatsapp/core";
-import type { Transport } from "@bot-whatsapp/transport";
-import type { Logger } from "@bot-whatsapp/whatsapp";
+import type { Delivery, SendRequest } from "@risinghq/whatsapp";
+import type { Transport } from "@risinghq/whatsapp/transport";
+import type { Logger } from "@risinghq/whatsapp/logger";
 
 export interface NotifySender {
   readonly parseChat: Transport["parseChat"];

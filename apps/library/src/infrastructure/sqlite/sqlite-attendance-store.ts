@@ -1,4 +1,4 @@
-import type { DatabaseSync } from "@bot-whatsapp/whatsapp/sqlite";
+import type { DatabaseSync } from "@risinghq/whatsapp/sqlite";
 import type { AttendanceStore } from "../../application/ports/attendance-store";
 import type {
   AttendanceAction,

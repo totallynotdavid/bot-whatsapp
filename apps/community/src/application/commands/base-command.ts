@@ -1,4 +1,4 @@
-import type { UserRef } from "@bot-whatsapp/transport";
+import type { UserRef } from "@risinghq/whatsapp/transport";
 import type {
   CommandHandler,
   CommandMetadata,

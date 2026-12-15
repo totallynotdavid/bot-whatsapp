@@ -1,5 +1,5 @@
-import type { Router } from "@bot-whatsapp/core";
-import type { RateLimiter } from "@bot-whatsapp/whatsapp/runtime";
+import type { Router } from "@risinghq/whatsapp";
+import type { RateLimiter } from "@risinghq/whatsapp/runtime";
 
 // Every routed message costs a model call, also one that runs no command.
 export function limitRouter(router: Router, limiter: RateLimiter): Router {

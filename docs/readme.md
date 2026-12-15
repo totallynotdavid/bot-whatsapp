@@ -1,7 +1,7 @@
 # Manual
 
 This manual covers setup, configuration, usage, and internals for
-`bot-whatsapp`. To contribute code changes, read
+`risinghq/whatsapp`. To contribute code changes, read
 [Contributing](../.github/contributing.md).
 
 1. [Getting started](getting-started.md): install the toolchain, run the offline

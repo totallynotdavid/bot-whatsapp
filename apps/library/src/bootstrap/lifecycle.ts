@@ -3,9 +3,9 @@ import {
   runSteps,
   type Bot,
   type Shutdown,
-} from "@bot-whatsapp/core";
-import type { Transport } from "@bot-whatsapp/transport";
-import type { Logger } from "@bot-whatsapp/whatsapp";
+} from "@risinghq/whatsapp";
+import type { Transport } from "@risinghq/whatsapp/transport";
+import type { Logger } from "@risinghq/whatsapp/logger";
 import { MESSAGES } from "../i18n/es";
 import type { NotifyServer } from "../infrastructure/http/notify-server";
 

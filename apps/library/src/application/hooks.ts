@@ -1,4 +1,4 @@
-import type { CommandInput, Hooks } from "@bot-whatsapp/core";
+import type { CommandInput, Hooks } from "@risinghq/whatsapp";
 import type { EventLog } from "./ports/event-log";
 import { senderPhone } from "./sender-phone";
 

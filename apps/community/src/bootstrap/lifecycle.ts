@@ -3,7 +3,7 @@ import {
   runSteps,
   type Bot,
   type Shutdown,
-} from "@bot-whatsapp/core";
+} from "@risinghq/whatsapp";
 import { log } from "../lib/logging/logger";
 
 export interface StartTargets {

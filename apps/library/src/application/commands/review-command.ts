@@ -1,4 +1,4 @@
-import { text, tool, type Command, type Reply } from "@bot-whatsapp/core";
+import { text, tool, type Command, type Reply } from "@risinghq/whatsapp";
 import { z } from "zod";
 import type { OpeningPhoto } from "../../domain/attendance";
 import { MESSAGES, reviewPhotosFailed } from "../../i18n/es";

@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { Router } from "@bot-whatsapp/core";
-import type { Message } from "@bot-whatsapp/transport";
+import type { Router } from "@risinghq/whatsapp";
+import type { Message } from "@risinghq/whatsapp/transport";
 import { z } from "zod";
 import { TIMEOUTS } from "../../config/constants";
 

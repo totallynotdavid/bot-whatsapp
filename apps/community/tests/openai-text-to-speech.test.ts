@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { probeMedia } from "@bot-whatsapp/whatsapp/media";
+import { probeMedia } from "@risinghq/whatsapp/media";
 import { describe, expect, test } from "vitest";
 import { OpenAiTextToSpeech } from "../src/infrastructure/speech/openai-text-to-speech";
 import { TempFileStore } from "../src/infrastructure/storage/temp-file-store";

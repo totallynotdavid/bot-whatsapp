@@ -1,6 +1,6 @@
-import type { FeatureRegistry } from "@bot-whatsapp/whatsapp/features";
-import type { toSticker } from "@bot-whatsapp/whatsapp/media";
-import type { ModerationGuard } from "@bot-whatsapp/whatsapp/moderation";
+import type { FeatureRegistry } from "@risinghq/whatsapp/features";
+import type { toSticker } from "@risinghq/whatsapp/media";
+import type { ModerationGuard } from "@risinghq/whatsapp/moderation";
 import type { Messaging } from "./ports/messaging";
 import type { GroupStore } from "./ports/group-store";
 import type { JobQueue } from "./ports/job-queue";

@@ -1,4 +1,4 @@
-import { createLogger, type LogLevel } from "@bot-whatsapp/whatsapp";
+import { createLogger, type LogLevel } from "@risinghq/whatsapp/logger";
 import { getConfig } from "../../config";
 
 export function log(

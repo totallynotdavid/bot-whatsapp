@@ -1,4 +1,4 @@
-import type { ChatRef, Contacts, UserRef } from "@bot-whatsapp/transport";
+import type { ChatRef, Contacts, UserRef } from "@risinghq/whatsapp/transport";
 
 // Users are stored by phone number. A user whose number the backend does not
 // know is stored under their opaque id.

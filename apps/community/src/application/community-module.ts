@@ -1,5 +1,5 @@
-import type { Command, CommandInput, Module, Result } from "@bot-whatsapp/core";
-import { redactError } from "@bot-whatsapp/whatsapp";
+import type { Command, CommandInput, Module, Result } from "@risinghq/whatsapp";
+import { redactError } from "@risinghq/whatsapp/logger";
 import type { CommandHandler } from "../domain/command";
 import type { Message } from "../domain/message";
 import { MESSAGES } from "../i18n/es";

@@ -13,8 +13,8 @@ Follow these steps to run the offline REPL or connect a WhatsApp account.
 1. Clone and install:
 
    ```bash
-   git clone https://github.com/totallynotdavid/bot-whatsapp
-   cd bot-whatsapp
+   git clone https://github.com/risinghq/whatsapp
+   cd whatsapp
    mise install
    bun install --frozen-lockfile
    ```

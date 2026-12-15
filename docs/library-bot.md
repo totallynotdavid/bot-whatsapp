@@ -1,9 +1,9 @@
 # Library bot
 
-`apps/library` (`@bot-whatsapp/library`) is a Spanish WhatsApp attendance bot
-for a library. It tracks daily openings and closings in SQLite, saves
-verification photos on local disk under `PHOTOS_DIR`, and exposes a loopback
-HTTP endpoint for external alerts. It answers in groups only.
+`apps/library` is a Spanish WhatsApp attendance bot for a library. It tracks
+daily openings and closings in SQLite, saves verification photos on local disk
+under `PHOTOS_DIR`, and exposes a loopback HTTP endpoint for external alerts. It
+answers in groups only.
 
 ## Start
 

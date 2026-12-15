@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { MediaType } from "@bot-whatsapp/transport";
+import type { MediaType } from "@risinghq/whatsapp/transport";
 import { StickerCommand } from "../src/application/commands/sticker-command";
 import { LIMITS } from "../src/config/constants";
 import {

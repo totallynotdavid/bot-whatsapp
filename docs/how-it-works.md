@@ -27,9 +27,9 @@ code.
 ## Jobs
 
 Slow media conversions (`/sticker`) run on an in-process `BoundedQueue`
-(`@bot-whatsapp/whatsapp/runtime`) with bounded concurrency
-(`MAX_CONCURRENT_JOBS`). A failed download or conversion runs once more, then
-the user gets one error notice. The outbox retries the send itself.
+(`@risinghq/whatsapp/runtime`) with bounded concurrency (`MAX_CONCURRENT_JOBS`).
+A failed download or conversion runs once more, then the user gets one error
+notice. The outbox retries the send itself.
 
 ## Disconnects and shutdown
 

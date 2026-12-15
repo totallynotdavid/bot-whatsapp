@@ -1,21 +1,26 @@
 # Architecture
 
-The repository is a Bun workspace with shared packages under `packages/` and two
-runnable bots under `apps/`. See [Contributing](../.github/contributing.md) for
-lint and test workflows.
+The repository is a Bun workspace with one package, `@risinghq/whatsapp` under
+`packages/whatsapp/`, and two runnable bots under `apps/`. See
+[Contributing](../.github/contributing.md) for lint and test workflows.
 
 ## Workspace layout
 
-| Path                        | Holds                                                                                                |
-| --------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `packages/transport`        | The transport contract, its in-memory fake, the `--repl` loop and the shared contract tests.         |
-| `packages/whatsapp-baileys` | The Baileys transport, with SQLite message persistence (`baileys_messages`).                         |
-| `packages/whatsapp-cloud`   | The Meta Cloud API transport: webhook handler and Graph calls. No app uses it yet.                   |
-| `packages/core`             | Command dispatch, received-message dedupe, the persistent send queue and shutdown.                   |
-| `packages/mcp`              | The MCP endpoint over a bot's read tools and its send queue.                                         |
-| `packages/whatsapp`         | Logger, SQLite helper, feature registry, moderation guard, media converter and queue.                |
-| `apps/community`            | Community WhatsApp bot (`/sticker`, `/say`, `/tex`, `/kick`, `/warn`, `/features`, group gating).    |
-| `apps/library`              | Library attendance WhatsApp bot (`!abierto`, `!cerrado`, `!estado`, `!revisar`, HTTP notify server). |
+| Path                               | Holds                                                                                                |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `packages/whatsapp/src/transport/` | The transport contract, its in-memory fake, the `--repl` loop and the shared contract tests.         |
+| `packages/whatsapp/src/baileys/`   | The Baileys transport, with SQLite message persistence (`baileys_messages`).                         |
+| `packages/whatsapp/src/cloud/`     | The Meta Cloud API transport: webhook handler and Graph calls. No app uses it yet.                   |
+| `packages/whatsapp/src/core/`      | Command dispatch, received-message dedupe, the persistent send queue and shutdown.                   |
+| `packages/whatsapp/src/mcp/`       | The MCP endpoint over a bot's read tools and its send queue.                                         |
+| `packages/whatsapp/src/*.ts`       | Logger, SQLite helper, feature registry, moderation guard, media converter and queue.                |
+| `apps/community`                   | Community WhatsApp bot (`/sticker`, `/say`, `/tex`, `/kick`, `/warn`, `/features`, group gating).    |
+| `apps/library`                     | Library attendance WhatsApp bot (`!abierto`, `!cerrado`, `!estado`, `!revisar`, HTTP notify server). |
+
+`src/transport/`, `src/core/` and the adapters import each other by relative
+path. [`package.json`](../packages/whatsapp/package.json) lists the public
+imports. Baileys, the MCP SDK and Vitest are optional peer dependencies, so a
+bot installs only what it imports.
 
 ## Application layers
 
@@ -25,7 +30,7 @@ Both apps enforce three architecture rules checked by `bun run lint`
 - `src/domain/` and `src/application/` import nothing from
   `src/infrastructure/`.
 - `process.env` is read only inside `src/config/`.
-- Only `src/bootstrap/container.ts` imports `@bot-whatsapp/whatsapp-baileys`.
+- Only `src/bootstrap/container.ts` imports `@risinghq/whatsapp/baileys`.
 
 | Directory                | Holds                                                                                                 |
 | ------------------------ | ----------------------------------------------------------------------------------------------------- |
@@ -43,34 +48,35 @@ Both apps enforce three architecture rules checked by `bun run lint`
 
 ## Transport
 
-[`Transport`](../packages/transport/src/index.ts) is the only way an app reaches
-a chat network. Apps pass chats, users and messages around as refs and never
-read an id. A send does not throw when the network refuses it: it returns
-`sent`, `transient`, `permanent` or `ambiguous`. What only some networks can do
-(reactions, groups, edits, webhooks) is an optional property of the transport.
+[`Transport`](../packages/whatsapp/src/transport/index.ts) is the only way an
+app reaches a chat network. Apps pass chats, users and messages around as refs
+and never read an id. A send does not throw when the network refuses it: it
+returns `sent`, `transient`, `permanent` or `ambiguous`. What only some networks
+can do (reactions, groups, edits, webhooks) is an optional property of the
+transport.
 
-A [shared contract suite](../packages/transport/src/testing.ts) runs against the
-fake, against `BaileysTransport` with a mocked socket and against
+A [shared contract suite](../packages/whatsapp/src/transport/testing.ts) runs
+against the fake, against `BaileysTransport` with a mocked socket and against
 `CloudTransport` with a Graph API in memory.
 
 Apps identify users by phone number. WhatsApp addresses many groups by LID, an
 opaque id. The Baileys transport finds the phone number in the message key or in
 Baileys' LID mapping, and `contacts.phoneOf` also looks it up in the group's
 member list
-([`group-members.ts`](../packages/whatsapp-baileys/src/group-members.ts)).
+([`group-members.ts`](../packages/whatsapp/src/baileys/group-members.ts)).
 
 Every log line is written by `createLogger`, which masks phone numbers in all
 strings. The Baileys transport passes on only the library's message text and the
 failing error's class, because its context objects hold ids and message content.
 
-`packages/whatsapp-baileys/src/message-store.ts` caches recent messages in the
+`packages/whatsapp/src/baileys/message-store.ts` caches recent messages in the
 `baileys_messages` SQLite table (up to 2000 rows, preserving binary `Uint8Array`
 keys) so reactions, quotes, and downloads work across process restarts.
 
 ### Cloud API
 
 The app serves
-[`CloudTransport.webhook`](../packages/whatsapp-cloud/src/transport.ts) on the
+[`CloudTransport.webhook`](../packages/whatsapp/src/cloud/transport.ts) on the
 URL registered with Meta. It answers 200 only after the bot has taken every
 event, so Meta delivers again after a failure or during shutdown. It reads only
 the events of its own phone number. Subscribe the `messages` field, and
@@ -89,32 +95,32 @@ The Cloud API limits what the transport can do:
 
 ## Core
 
-[`Bot`](../packages/core/src/bot.ts) runs one channel: a transport, the commands
-of its modules and its outbox. Both apps run on it.
+[`Bot`](../packages/whatsapp/src/core/bot.ts) runs one channel: a transport, the
+commands of its modules and its outbox. Both apps run on it.
 
 - A command returns replies and never sends. `hooks` hold what an app decides
   around every command: which messages it hears, who may run what, and what it
   records.
 - A message runs a command once. The bot records the message before the command
   starts, so a crash mid-command loses that command instead of repeating it.
-- Every send goes through the [outbox](../packages/core/src/outbox.ts). Rows
-  survive a restart, and one chat's rows leave in order. A transient failure is
-  retried after 5 s, 30 s, 2 min and 10 min. An ambiguous one is retried once,
-  because the message may already have arrived. On a final failure the outbox
-  queues the request's `fallback`.
+- Every send goes through the [outbox](../packages/whatsapp/src/core/outbox.ts).
+  Rows survive a restart, and one chat's rows leave in order. A transient
+  failure is retried after 5 s, 30 s, 2 min and 10 min. An ambiguous one is
+  retried once, because the message may already have arrived. On a final failure
+  the outbox queues the request's `fallback`.
 - A transport with a reply window refuses free-form sends to a chat that has not
   written within it.
 - `drain()` stops intake and finishes running commands. Sends that must wait,
   and sends made afterwards, stay queued for the next start.
-- A command can declare a [tool](../packages/core/src/tool.ts): its effect, a
-  `zod` input schema and the arguments that input stands for. A `router` picks a
-  tool for a direct message without the prefix, and the command runs through the
-  same hooks as a typed one. The router is never offered a `moderate` tool, and
-  group messages never reach it.
-- [`createMcpEndpoint`](../packages/mcp/src/index.ts) serves the same tools over
-  MCP. `bot.call` runs a `read` tool through the hooks' permission check and
-  sends nothing. Sending is a separate scope with its own token. Only the
-  library bot mounts it.
+- A command can declare a [tool](../packages/whatsapp/src/core/tool.ts): its
+  effect, a `zod` input schema and the arguments that input stands for. A
+  `router` picks a tool for a direct message without the prefix, and the command
+  runs through the same hooks as a typed one. The router is never offered a
+  `moderate` tool, and group messages never reach it.
+- [`createMcpEndpoint`](../packages/whatsapp/src/mcp/index.ts) serves the same
+  tools over MCP. `bot.call` runs a `read` tool through the hooks' permission
+  check and sends nothing. Sending is a separate scope with its own token. Only
+  the library bot mounts it.
 
 ## Ports in `apps/community`
 

@@ -29,7 +29,7 @@
   "overrides": [
     {
       // Config is read once, under src/config, and passed down validated.
-      // Only bootstrap/container.ts names a transport package, and no app
+      // Only bootstrap/container.ts imports a transport adapter, and no app
       // imports a WhatsApp library.
       "files": ["apps/*/src/**"],
       "rules": {
@@ -40,8 +40,8 @@
             "paths": ["@whiskeysockets/baileys"],
             "patterns": [
               "@whiskeysockets/baileys/**",
-              "@bot-whatsapp/whatsapp-*",
-              "@bot-whatsapp/whatsapp-*/**"
+              "@risinghq/whatsapp/baileys",
+              "@risinghq/whatsapp/cloud"
             ]
           }
         ]
@@ -57,8 +57,8 @@
             "paths": ["@whiskeysockets/baileys"],
             "patterns": [
               "@whiskeysockets/baileys/**",
-              "@bot-whatsapp/whatsapp-*",
-              "@bot-whatsapp/whatsapp-*/**",
+              "@risinghq/whatsapp/baileys",
+              "@risinghq/whatsapp/cloud",
               "**/infrastructure",
               "**/infrastructure/**"
             ]

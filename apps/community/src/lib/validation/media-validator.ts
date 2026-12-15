@@ -1,4 +1,4 @@
-import type { MediaRef } from "@bot-whatsapp/transport";
+import type { MediaRef } from "@risinghq/whatsapp/transport";
 import { LIMITS, MEDIA_TYPES } from "../../config/constants";
 
 const ALLOWED_MIME_TYPES: ReadonlySet<string> = new Set([

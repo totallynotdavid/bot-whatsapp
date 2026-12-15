@@ -1,6 +1,6 @@
-import { setupGracefulShutdown } from "@bot-whatsapp/core";
-import type { FakeTransport } from "@bot-whatsapp/transport/fake";
-import { runRepl } from "@bot-whatsapp/transport/repl";
+import { setupGracefulShutdown } from "@risinghq/whatsapp";
+import type { FakeTransport } from "@risinghq/whatsapp/fake";
+import { runRepl } from "@risinghq/whatsapp/repl";
 import { stop } from "./bootstrap/lifecycle";
 import { run } from "./bootstrap/run";
 

@@ -1,5 +1,5 @@
 {
-  "name": "@bot-whatsapp/community",
+  "name": "community-bot",
   "version": "1.9.7",
   "private": true,
   "description": "Community WhatsApp bot with stickers, speech, LaTeX, and moderation",
@@ -14,12 +14,10 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
-    "@bot-whatsapp/core": "workspace:*",
-    "@bot-whatsapp/transport": "workspace:*",
-    "@bot-whatsapp/whatsapp": "workspace:*",
-    "@bot-whatsapp/whatsapp-baileys": "workspace:*",
     "@myriaddreamin/typst-ts-node-compiler": "^0.7.0",
     "@resvg/resvg-js": "^2.6.2",
+    "@risinghq/whatsapp": "workspace:*",
+    "@whiskeysockets/baileys": "7.1.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

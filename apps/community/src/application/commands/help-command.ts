@@ -1,4 +1,4 @@
-import { tool } from "@bot-whatsapp/core";
+import { tool } from "@risinghq/whatsapp";
 import { z } from "zod";
 import { BaseCommand } from "./base-command";
 import type {

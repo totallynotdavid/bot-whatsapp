@@ -1,4 +1,4 @@
-import type { Module } from "@bot-whatsapp/core";
+import type { Module } from "@risinghq/whatsapp";
 import type { CommandDeps } from "../command-deps";
 import { createAttendanceCommand } from "./attendance-command";
 import { createReviewCommand } from "./review-command";
