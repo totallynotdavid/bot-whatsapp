@@ -18,7 +18,7 @@ The repository is a Bun workspace with one package, `@risinghq/whatsapp` under
 | `packages/whatsapp/src/*.ts`       | Logger, SQLite helper, feature registry, moderation guard, media converter and queue.                |
 | `apps/community`                   | Community WhatsApp bot (`/sticker`, `/say`, `/tex`, `/kick`, `/warn`, `/features`, group gating).    |
 | `apps/library`                     | Library attendance WhatsApp bot (`!abierto`, `!cerrado`, `!estado`, `!revisar`, HTTP notify server). |
-| `apps/gateway`                     | One linked account served to a remote client. See [Gateway](gateway.md).                             |
+| `apps/gateway`                     | Many linked accounts served to remote clients. See [Gateway](gateway.md).                            |
 
 `src/transport/`, `src/core/` and the adapters import each other by relative
 path. [`package.json`](../packages/whatsapp/package.json) lists the public

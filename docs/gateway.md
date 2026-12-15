@@ -1,8 +1,9 @@
 # Gateway
 
-The gateway (`apps/gateway`) holds one linked WhatsApp account. It relays
-messages over signed HTTP and holds no business rules. A client on another
-machine uses it as an ordinary [transport](architecture.md#transport).
+The gateway (`apps/gateway`) holds many linked WhatsApp accounts, one session
+per channel. It relays messages over signed HTTP and holds no business rules. It
+does not know who owns a channel. A client on another machine uses one session
+as an ordinary [transport](architecture.md#transport).
 
 ```bash
 cd apps/gateway
@@ -10,8 +11,18 @@ cp .env.example .env   # set the two secrets and the events URL
 bun start
 ```
 
-On first launch it prints a QR code to stdout. Scan it in WhatsApp under Linked
-devices. The [variables](configuration.md#gateway) set its address and secrets.
+The gateway starts with no sessions. Create one, then read its pairing code:
+
+```bash
+curl -X POST -H "authorization: Bearer $GATEWAY_API_TOKEN" \
+  -d '{"channel":"shop-1"}' http://127.0.0.1:6100/v1/sessions
+curl -H "authorization: Bearer $GATEWAY_API_TOKEN" \
+  http://127.0.0.1:6100/v1/sessions/shop-1/status
+```
+
+`qr` in the status is the pairing string. Show it as a QR code and scan it in
+WhatsApp under Linked devices. The [variables](configuration.md#gateway) set the
+address and secrets.
 
 ## Client
 
@@ -22,26 +33,33 @@ const transport = createRemoteTransport({
   url: "http://10.0.0.5:6100", // the gateway
   apiToken, // GATEWAY_API_TOKEN
   eventSecret, // GATEWAY_EVENT_SECRET
+  channel: "shop-1", // the session to use
+  hosted: true, // address /v1/sessions/shop-1/...
   logger,
 });
 ```
 
-Pass it to `Bot`, and serve `transport.webhook` at `GATEWAY_EVENTS_URL`.
+Pass it to `Bot`, and serve `transport.webhook` at `GATEWAY_EVENTS_URL`. Every
+event names its channel, and a client refuses an event for another channel.
 
 ## Network
 
 Keep the gateway on a private network. It serves plain HTTP, and its bearer
-token grants full use of the account.
+token grants full use of every account.
 
-| Route                   | Does                                                  |
-| ----------------------- | ----------------------------------------------------- |
-| `GET /healthz`          | 200 while linked, else 503. Needs no token.           |
-| `GET /v1/status`        | Session state, pairing code, and undelivered events.  |
-| `POST /v1/send`         | Sends one message.                                    |
-| `POST /v1/call`         | Reactions, groups, group management, edits, contacts. |
-| `POST /v1/download`     | Returns the bytes of a received file.                 |
-| `POST /v1/events/retry` | Tries the events it gave up on again.                 |
+| Route                                      | Does                                                  |
+| ------------------------------------------ | ----------------------------------------------------- |
+| `GET /healthz`                             | 200 with the session count. Needs no token.           |
+| `GET /v1/sessions`                         | The status of every session.                          |
+| `POST /v1/sessions`                        | Opens a session for `{channel}`. 201 new, 200 known.  |
+| `DELETE /v1/sessions/<channel>`            | Stops the session and deletes its data.               |
+| `GET /v1/sessions/<channel>/status`        | Session state, pairing code, and undelivered events.  |
+| `POST /v1/sessions/<channel>/send`         | Sends one message.                                    |
+| `POST /v1/sessions/<channel>/call`         | Reactions, groups, group management, edits, contacts. |
+| `POST /v1/sessions/<channel>/download`     | Returns the bytes of a received file.                 |
+| `POST /v1/sessions/<channel>/events/retry` | Tries the events it gave up on again.                 |
 
+A channel is 1 to 40 characters of `a-z`, `0-9` and `-`.
 [`wire.ts`](../packages/whatsapp/src/gateway/wire.ts) defines the bodies.
 
 ## Delivery
@@ -56,8 +74,10 @@ token grants full use of the account.
 
 ## Data
 
-`DATA_DIR` holds the session (`auth/`) and the queues (`gateway.sqlite`). Losing
-it unlinks the account and drops undelivered events.
+`DATA_DIR/sessions/<channel>/` holds one session (`auth/`) and its queues
+(`gateway.sqlite`). Losing it unlinks that account and drops its undelivered
+events. At start the gateway opens every session found there.
 
-The process exits with code `1` when the session ends for good, such as after
-`loggedOut`. Run it under a supervisor that restarts it.
+A session whose account is logged out for good stops, and the others keep
+running. Deleting a session removes its data. The phone keeps the linked-device
+entry until its owner removes it in WhatsApp.

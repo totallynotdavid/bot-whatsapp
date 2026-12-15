@@ -18,6 +18,7 @@ import {
 } from "./wire";
 
 export * from "./wire";
+export * from "./host";
 export type { Post } from "./spool";
 
 // A document may be 100 MB, which is a third larger as base64.
@@ -64,6 +65,7 @@ export interface Gateway {
   stop(): Promise<void>;
   // The HTTP API, to be served on a private address.
   readonly fetch: (request: Request) => Promise<Response>;
+  status(): GatewayStatus;
   // Resolves once every due event has had a delivery attempt.
   flush(): Promise<void>;
 }
@@ -75,6 +77,7 @@ export function createGateway(options: GatewayOptions): Gateway {
 
   const spool = new Spool({
     db,
+    channel: transport.channel,
     url: options.eventsUrl,
     secret: options.eventSecret,
     log: logger,
@@ -184,6 +187,7 @@ export function createGateway(options: GatewayOptions): Gateway {
 
   return {
     fetch: handle,
+    status,
 
     async start() {
       // What a previous run could not deliver goes first.

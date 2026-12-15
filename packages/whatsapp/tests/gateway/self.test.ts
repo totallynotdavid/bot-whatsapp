@@ -12,6 +12,7 @@ test("a client that started without the gateway learns its own account", async (
   down = false;
   const body = JSON.stringify({
     id: "1",
+    channel: account.channel,
     event: { kind: "session", state: "open" },
   });
   const response = await client.webhook(
