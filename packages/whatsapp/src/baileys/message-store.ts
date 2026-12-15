@@ -1,4 +1,8 @@
-import type { WAMessage } from "@whiskeysockets/baileys";
+import {
+  proto,
+  type WAMessage,
+  type WAMessageKey,
+} from "@whiskeysockets/baileys";
 import type { DatabaseSync } from "../sqlite";
 
 const MAX_ENTRIES = 2000;
@@ -31,8 +35,10 @@ function encodeMessage(message: WAMessage): string {
   });
 }
 
+// A protobuf message serializes its enums as names, which its encoder writes
+// as zero, so a stored message goes back through fromObject.
 function decodeMessage(raw: string): WAMessage {
-  return JSON.parse(raw, (_key, value: unknown) => {
+  const parsed = JSON.parse(raw, (_key, value: unknown) => {
     if (
       value &&
       typeof value === "object" &&
@@ -46,6 +52,10 @@ function decodeMessage(raw: string): WAMessage {
     }
     return value;
   }) as WAMessage;
+  if (parsed.message) {
+    parsed.message = proto.Message.fromObject(parsed.message);
+  }
+  return parsed;
 }
 
 export class MessageStore {
@@ -111,6 +121,15 @@ export class MessageStore {
     const id = message.key.id;
     if (id && this.get(id) !== undefined) return;
     this.record(message);
+  }
+
+  // Baileys asks for a message again when a recipient could not decrypt it.
+  forResend(key: WAMessageKey): proto.IMessage | undefined {
+    const stored = key.id ? this.get(key.id) : undefined;
+    if (!stored || Boolean(stored.key.fromMe) !== Boolean(key.fromMe)) {
+      return undefined;
+    }
+    return stored.message ?? undefined;
   }
 
   get(messageId: string): WAMessage | undefined {
