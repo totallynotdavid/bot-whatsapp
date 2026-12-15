@@ -3,7 +3,7 @@
 // listed id. WhatsApp does not always send the phone number with a member, so
 // Baileys' LID mapping answers when the list cannot.
 import type { GroupParticipant } from "@whiskeysockets/baileys";
-import { normalizePhoneNumber, toJid } from "./message-mapping";
+import { normalizePhoneNumber, toJid } from "../transport/whatsapp-web";
 import type { BaileysSocket } from "./socket-types";
 
 export async function findMember(

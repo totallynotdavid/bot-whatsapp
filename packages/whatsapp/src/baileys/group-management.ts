@@ -11,8 +11,12 @@ import type {
   UserRef,
 } from "../transport";
 import { findMember } from "./group-members";
-import { chatRef, resolveUser, withPrivateId } from "./inbound";
-import { normalizePhoneNumber, toJid } from "./message-mapping";
+import {
+  chatRef,
+  normalizePhoneNumber,
+  toJid,
+} from "../transport/whatsapp-web";
+import { resolveUser, withPrivateId } from "./inbound";
 import type { BaileysSocket } from "./socket-types";
 
 type ParticipantResult = Awaited<

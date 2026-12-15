@@ -1,7 +1,8 @@
 // The HTTP side of Meta's webhook: the subscription handshake, the signature
 // and the status that decides whether Meta delivers again.
 
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac } from "node:crypto";
+import { readBody, sameText } from "../http";
 
 // Meta's webhook payloads are at most 3 MB.
 const MAX_BODY_BYTES = 3 * 1024 * 1024;
@@ -14,11 +15,6 @@ export interface WebhookOptions {
   readonly take: (body: unknown) => Promise<boolean>;
 }
 
-function sameText(a: string, b: string): boolean {
-  const hash = (text: string) => createHash("sha256").update(text).digest();
-  return timingSafeEqual(hash(a), hash(b));
-}
-
 function subscribe(request: Request, verifyToken: string): Response {
   const query = new URL(request.url).searchParams;
   const challenge = query.get("hub.challenge");
@@ -27,19 +23,6 @@ function subscribe(request: Request, verifyToken: string): Response {
     challenge !== null
     ? new Response(challenge)
     : new Response("forbidden", { status: 403 });
-}
-
-// Null when the body is larger than Meta sends. The check runs while reading,
-// because anyone can reach this endpoint before the signature is checked.
-async function readBody(request: Request): Promise<Buffer | null> {
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of request.body ?? []) {
-    size += chunk.byteLength;
-    if (size > MAX_BODY_BYTES) return null;
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks);
 }
 
 export function createWebhook({
@@ -54,7 +37,7 @@ export function createWebhook({
     if (request.method === "GET") return subscribe(request, verifyToken);
     if (request.method !== "POST") return respond("method not allowed", 405);
 
-    const raw = await readBody(request);
+    const raw = await readBody(request, MAX_BODY_BYTES);
     if (!raw) return respond("payload too large", 413);
     const expected = `sha256=${createHmac("sha256", appSecret).update(raw).digest("hex")}`;
     if (!sameText(request.headers.get("x-hub-signature-256") ?? "", expected)) {

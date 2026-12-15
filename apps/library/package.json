@@ -16,7 +16,6 @@
     "@modelcontextprotocol/server": "^2.5.0",
     "@risinghq/whatsapp": "workspace:*",
     "@whiskeysockets/baileys": "7.2.2",
-    "sharp": "^0.35.5",
     "zod": "^4.6.7"
   }
 }

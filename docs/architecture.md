@@ -1,7 +1,7 @@
 # Architecture
 
 The repository is a Bun workspace with one package, `@risinghq/whatsapp` under
-`packages/whatsapp/`, and two runnable bots under `apps/`. See
+`packages/whatsapp/`, and two runnable bots and a gateway under `apps/`. See
 [Contributing](../.github/contributing.md) for lint and test workflows.
 
 ## Workspace layout
@@ -11,11 +11,14 @@ The repository is a Bun workspace with one package, `@risinghq/whatsapp` under
 | `packages/whatsapp/src/transport/` | The transport contract, its in-memory fake, the `--repl` loop and the shared contract tests.         |
 | `packages/whatsapp/src/baileys/`   | The Baileys transport, with SQLite message persistence (`baileys_messages`).                         |
 | `packages/whatsapp/src/cloud/`     | The Meta Cloud API transport: webhook handler and Graph calls. No app uses it yet.                   |
+| `packages/whatsapp/src/gateway/`   | Serves a transport over signed HTTP, with a disk queue for events and sends.                         |
+| `packages/whatsapp/src/remote/`    | The transport that talks to a gateway.                                                               |
 | `packages/whatsapp/src/core/`      | Command dispatch, received-message dedupe, the persistent send queue and shutdown.                   |
 | `packages/whatsapp/src/mcp/`       | The MCP endpoint over a bot's read tools and its send queue.                                         |
 | `packages/whatsapp/src/*.ts`       | Logger, SQLite helper, feature registry, moderation guard, media converter and queue.                |
 | `apps/community`                   | Community WhatsApp bot (`/sticker`, `/say`, `/tex`, `/kick`, `/warn`, `/features`, group gating).    |
 | `apps/library`                     | Library attendance WhatsApp bot (`!abierto`, `!cerrado`, `!estado`, `!revisar`, HTTP notify server). |
+| `apps/gateway`                     | One linked account served to a remote client. See [Gateway](gateway.md).                             |
 
 `src/transport/`, `src/core/` and the adapters import each other by relative
 path. [`package.json`](../packages/whatsapp/package.json) lists the public
@@ -24,7 +27,7 @@ bot installs only what it imports.
 
 ## Application layers
 
-Both apps enforce three architecture rules checked by `bun run lint`
+Both bots enforce three architecture rules checked by `bun run lint`
 ([`.oxlintrc.json`](../.oxlintrc.json)):
 
 - `src/domain/` and `src/application/` import nothing from
@@ -57,8 +60,15 @@ optional property of the transport. A `contact` event carries only the names the
 backend reported, so an app merges it with what it already holds.
 
 A [shared contract suite](../packages/whatsapp/src/transport/testing.ts) runs
-against the fake, against `BaileysTransport` with a mocked socket and against
-`CloudTransport` with a Graph API in memory.
+against the fake, against `BaileysTransport` with a mocked socket, against
+`CloudTransport` with a Graph API in memory and against `RemoteTransport` joined
+to a gateway in memory.
+
+A [gateway](gateway.md) puts the account and the bot on different machines. The
+account's side runs `createGateway` over `BaileysTransport`. The bot's side runs
+`createRemoteTransport`, which needs only `fetch` and `node:` APIs and no
+database. [`wire.ts`](../packages/whatsapp/src/gateway/wire.ts) is what the two
+share.
 
 Apps identify users by phone number. WhatsApp addresses many groups by LID, an
 opaque id. The Baileys transport finds the phone number in the message key or in

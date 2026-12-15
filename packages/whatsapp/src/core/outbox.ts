@@ -9,6 +9,7 @@ import type {
   Transport,
 } from "../transport";
 import type { DatabaseSync } from "../sqlite";
+import { decodeJson, encodeJson } from "../transport/json";
 
 export interface SendRequest {
   readonly chat: ChatRef;
@@ -46,6 +47,7 @@ interface Row {
   attempts: number;
   ambiguous: number;
   next_at: number;
+  created_at: number;
 }
 
 export interface OutboxOptions {
@@ -167,9 +169,9 @@ export class Outbox {
         this.transport.channel,
         chat.id,
         JSON.stringify(chat),
-        encode(content),
+        encodeJson(content),
         replyTo ? JSON.stringify(replyTo) : null,
-        fallback ? encode(fallback) : null,
+        fallback ? encodeJson(fallback) : null,
         cleanup ?? null,
         Date.now()
       );
@@ -249,14 +251,16 @@ export class Outbox {
   private async attempt(row: Row): Promise<void> {
     const seq = Number(row.seq);
     const chat = JSON.parse(row.chat) as ChatRef;
-    const content = decode(row.content);
+    const content = decodeJson<Outgoing>(row.content);
     this.setState(seq, "sending");
     const outcome = this.windowClosed(chat, content)
       ? ({ kind: "permanent", reason: "The reply window is closed" } as const)
       : await this.transport.send(
           chat,
           content,
-          row.reply_to ? (JSON.parse(row.reply_to) as MessageRef) : undefined
+          row.reply_to ? (JSON.parse(row.reply_to) as MessageRef) : undefined,
+          // The time keeps the key unique if the database starts over.
+          { key: `${row.created_at}:${seq}` }
         );
 
     const attempts = Number(row.attempts) + 1;
@@ -291,7 +295,7 @@ export class Outbox {
         reason: outcome.reason,
       });
       if (row.fallback) {
-        this.insert({ chat, content: decode(row.fallback) });
+        this.insert({ chat, content: decodeJson<Outgoing>(row.fallback) });
       }
     }
     if (row.cleanup) await rm(row.cleanup, { force: true });
@@ -315,35 +319,4 @@ export class Outbox {
     this.waiters.get(seq)?.(outcome);
     this.waiters.delete(seq);
   }
-}
-
-function encode(content: Outgoing): string {
-  return JSON.stringify(content, (_key, value: unknown) =>
-    // A Buffer arrives here already turned into {type, data} by its toJSON.
-    isBufferJson(value) || value instanceof Uint8Array
-      ? {
-          $bytes: Buffer.from(
-            isBufferJson(value) ? value.data : value
-          ).toString("base64"),
-        }
-      : value
-  );
-}
-
-function isBufferJson(
-  value: unknown
-): value is { type: "Buffer"; data: number[] } {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    (value as { type?: unknown }).type === "Buffer" &&
-    Array.isArray((value as { data?: unknown }).data)
-  );
-}
-
-function decode(json: string): Outgoing {
-  return JSON.parse(json, (_key, value: unknown) => {
-    const bytes = (value as { $bytes?: unknown } | null)?.$bytes;
-    return typeof bytes === "string" ? Buffer.from(bytes, "base64") : value;
-  }) as Outgoing;
 }

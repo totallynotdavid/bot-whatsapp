@@ -1,9 +1,10 @@
 # whatsapp
 
 A self-hosted TypeScript and Bun toolkit for WhatsApp bots: one package,
-`@risinghq/whatsapp`, and two runnable applications (`apps/community` and
-`apps/library`) backed by SQLite (`node:sqlite`) and `ffmpeg`. The bots connect
-through WhatsApp Web as a linked device via Baileys.
+`@risinghq/whatsapp`, two runnable bots (`apps/community` and `apps/library`)
+backed by SQLite (`node:sqlite`) and `ffmpeg`, and a [gateway](docs/gateway.md)
+for a bot that runs on another machine. They connect through WhatsApp Web as a
+linked device via Baileys.
 
 ## Install and try offline
 
@@ -38,6 +39,8 @@ Run the library attendance bot offline with
   transport with persistent SQLite message storage (`baileys_messages`).
 - **Cloud API adapter (`@risinghq/whatsapp/cloud`):** Meta's official API, with
   a signed webhook handler. No app uses it yet.
+- **Gateway adapters (`@risinghq/whatsapp/gateway`, `/remote`):** Serve a linked
+  account over signed HTTP, and use it from another machine as a transport.
 - **Community bot (`apps/community`):** Stickers (`/sticker`), OpenAI-compatible
   TTS voice notes (`/say`), LaTeX math rendering (`/tex`), moderation (`/kick`,
   `/warn`), per-chat `/features`, and group gating. With an API key, direct

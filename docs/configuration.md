@@ -1,9 +1,8 @@
 # Configuration
 
-Both apps validate environment variables at startup with `zod`
-(`src/config/schema.ts`). Bun loads `.env` from the app directory. Only
-`OWNER_PHONE` is required. Omit optional variables instead of setting empty
-values.
+The bots and the gateway validate environment variables at startup with `zod`,
+under `src/config/`. Bun loads `.env` from the app directory. Omit optional
+variables instead of setting empty values. The bots require only `OWNER_PHONE`.
 
 ## Community bot (`apps/community`)
 
@@ -47,3 +46,17 @@ See [`apps/library/.env.example`](../apps/library/.env.example).
 | `MCP_SEND_TOKEN`   | none                    | Bearer token for `send_message`. Must differ from the read one. |
 | `NODE_ENV`         | `production`            | `development`, `production`, or `test`.                         |
 | `LOG_LEVEL`        | `info`                  | `debug`, `info`, `warn`, or `error`.                            |
+
+## Gateway (`apps/gateway`)
+
+See [`apps/gateway/.env.example`](../apps/gateway/.env.example).
+
+| Variable               | Default     | Description                                          |
+| ---------------------- | ----------- | ---------------------------------------------------- |
+| `GATEWAY_API_TOKEN`    | required    | Bearer token a client sends. At least 32 characters. |
+| `GATEWAY_EVENT_SECRET` | required    | Signs the events. At least 32 characters.            |
+| `GATEWAY_EVENTS_URL`   | required    | The client's webhook.                                |
+| `DATA_DIR`             | `./data`    | Session keys, undelivered events and sent keys.      |
+| `HTTP_HOST`            | `127.0.0.1` | Listen host.                                         |
+| `HTTP_PORT`            | `6100`      | Listen port.                                         |
+| `LOG_LEVEL`            | `info`      | `debug`, `info`, `warn`, or `error`.                 |

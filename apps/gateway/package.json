@@ -1,0 +1,19 @@
+{
+  "name": "gateway",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Holds one linked WhatsApp account and relays it over signed HTTP",
+  "license": "MIT",
+  "author": "totallynotdavid",
+  "type": "module",
+  "scripts": {
+    "start": "bun src/main.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@risinghq/whatsapp": "workspace:*",
+    "@whiskeysockets/baileys": "7.2.2",
+    "jimp": "^1.6.1",
+    "zod": "^4.6.7"
+  }
+}
