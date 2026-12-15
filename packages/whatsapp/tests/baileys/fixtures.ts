@@ -6,6 +6,7 @@ import type {
   MiscMessageGenerationOptions,
   ParticipantAction,
   WAMessage,
+  WAMessageKey,
 } from "@whiskeysockets/baileys";
 import type { RawBaileysSocket } from "../../src/baileys/connection";
 import type {
@@ -155,6 +156,28 @@ export class FakeBaileysSocket extends EventEmitter implements BaileysSocket {
     return [...this.groups.values()].flat();
   }
 
+  readonly resendRequests: WAMessageKey[] = [];
+
+  async requestPlaceholderResend(key: WAMessageKey): Promise<string> {
+    this.resendRequests.push(key);
+    return "request";
+  }
+
+  async updateMediaMessage(message: WAMessage): Promise<WAMessage> {
+    return message;
+  }
+
+  // As the real socket does, delivers a sent message back as an "append".
+  echoSends = false;
+
+  async deliverHistory(messages: WAMessage[]): Promise<void> {
+    await Promise.all(
+      this.listeners("messaging-history.set").map((listener) =>
+        listener({ messages })
+      )
+    );
+  }
+
   async sendMessage(
     jid: string,
     content: AnyMessageContent,
@@ -189,6 +212,15 @@ export class FakeBaileysSocket extends EventEmitter implements BaileysSocket {
       quotedId: options.quoted?.key.id ?? undefined,
       id,
     });
+    if (this.echoSends) {
+      await this.deliverRaw(
+        {
+          key: { remoteJid: jid, id: options.messageId, fromMe: true },
+          message: { conversation: "echo" },
+        },
+        "append"
+      );
+    }
     return { key: { remoteJid: jid, id, fromMe: true } };
   }
 
@@ -267,6 +299,14 @@ export class FakeRawSocket extends EventEmitter implements RawBaileysSocket {
 
   async sendMessage(): Promise<undefined> {
     return undefined;
+  }
+
+  async requestPlaceholderResend(): Promise<undefined> {
+    return undefined;
+  }
+
+  async updateMediaMessage(message: WAMessage): Promise<WAMessage> {
+    return message;
   }
 
   async groupMetadata(): Promise<never> {

@@ -157,18 +157,30 @@ describe("cloud webhook", () => {
     ]);
   });
 
-  test("a reaction is not a message, an unsupported one is unreadable", async () => {
+  test("a reaction names its target, an unsupported type is unreadable", async () => {
     const { post, events } = await started();
 
-    await post(incoming({ type: "reaction", reaction: { emoji: "👍" } }));
+    await post(
+      incoming({
+        type: "reaction",
+        reaction: { message_id: "wamid.1", emoji: "👍" },
+      })
+    );
     await post(incoming({ type: "unsupported" }));
     await post(incoming({ type: "location", location: {} }));
 
     expect(events).toMatchObject([
+      {
+        message: {
+          content: "reaction",
+          text: "👍",
+          quoted: { ref: { id: "wamid.1" } },
+        },
+      },
       { message: { unreadable: true } },
-      { message: { text: "" } },
+      { message: { text: "", content: "location" } },
     ]);
-    expect(events[1]).not.toHaveProperty("message.unreadable", true);
+    expect(events[2]).not.toHaveProperty("message.unreadable", true);
   });
 
   test("delivery reports carry the ref of the send", async () => {

@@ -65,6 +65,11 @@ Baileys' LID mapping, and `contacts.phoneOf` also looks it up in the group's
 member list
 ([`group-members.ts`](../packages/whatsapp/src/baileys/group-members.ts)).
 
+A message marked `history` was sent before the device was linked. `Bot` skips
+it, and the Baileys store does not keep it. Messages that arrived while the
+process was offline are ordinary messages. The Baileys transport never reports
+its own sends, so an `own-message` event means the account was used elsewhere.
+
 Every log line is written by `createLogger`, which masks phone numbers in all
 strings. The Baileys transport passes on only the library's message text and the
 failing error's class, because its context objects hold ids and message content.

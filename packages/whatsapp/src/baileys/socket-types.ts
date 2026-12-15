@@ -1,9 +1,11 @@
 import type {
   AnyMessageContent,
+  BaileysEventMap,
   GroupMetadata,
   MiscMessageGenerationOptions,
   ParticipantAction,
   WAMessage,
+  WAMessageKey,
 } from "@whiskeysockets/baileys";
 
 export interface MessagesUpsertEvent {
@@ -11,19 +13,31 @@ export interface MessagesUpsertEvent {
   readonly type: string;
 }
 
+export interface SocketEvents {
+  "messages.upsert": MessagesUpsertEvent;
+  "messaging-history.set": Pick<
+    BaileysEventMap["messaging-history.set"],
+    "messages"
+  >;
+}
+
+export type SocketListener<E extends keyof SocketEvents> = (
+  arg: SocketEvents[E]
+) => Promise<void>;
+
 // The slice of WASocket (the real makeWASocket() return value, which is
 // structurally compatible) that this adapter calls. Kept narrow so fakes in
 // tests only need to implement what the adapter actually uses.
 export interface BaileysSocket {
   readonly user?: { readonly id?: string };
   readonly ev: {
-    on(
-      event: "messages.upsert",
-      listener: (arg: MessagesUpsertEvent) => Promise<void>
+    on<E extends keyof SocketEvents>(
+      event: E,
+      listener: SocketListener<E>
     ): void;
-    off(
-      event: "messages.upsert",
-      listener: (arg: MessagesUpsertEvent) => Promise<void>
+    off<E extends keyof SocketEvents>(
+      event: E,
+      listener: SocketListener<E>
     ): void;
   };
   sendMessage(
@@ -31,6 +45,13 @@ export interface BaileysSocket {
     content: AnyMessageContent,
     options?: MiscMessageGenerationOptions
   ): Promise<WAMessage | undefined>;
+  // Asks the phone to send a message this device could not decrypt.
+  requestPlaceholderResend(
+    key: WAMessageKey,
+    original?: Partial<WAMessage>
+  ): Promise<string | undefined>;
+  // Asks the sender's phone to upload expired media again.
+  updateMediaMessage(message: WAMessage): Promise<WAMessage>;
   groupMetadata(jid: string): Promise<GroupMetadata>;
   groupParticipantsUpdate(
     jid: string,

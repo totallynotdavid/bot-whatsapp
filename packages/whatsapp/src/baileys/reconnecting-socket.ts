@@ -4,10 +4,17 @@ import type {
   MiscMessageGenerationOptions,
   ParticipantAction,
   WAMessage,
+  WAMessageKey,
 } from "@whiskeysockets/baileys";
-import type { BaileysSocket, MessagesUpsertEvent } from "./socket-types";
+import type {
+  BaileysSocket,
+  SocketEvents,
+  SocketListener,
+} from "./socket-types";
 
-type MessageListener = (arg: MessagesUpsertEvent) => Promise<void>;
+type Listeners = {
+  [E in keyof SocketEvents]: Set<SocketListener<E>>;
+};
 
 export class NotConnectedError extends Error {
   constructor() {
@@ -23,7 +30,10 @@ export class NotConnectedError extends Error {
 // happens, so nothing needs detaching from it.
 export class ReconnectingBaileysSocket implements BaileysSocket {
   private current?: BaileysSocket;
-  private readonly messageListeners = new Set<MessageListener>();
+  private readonly listeners: Listeners = {
+    "messages.upsert": new Set(),
+    "messaging-history.set": new Set(),
+  };
 
   get user(): BaileysSocket["user"] {
     return this.current?.user;
@@ -35,20 +45,39 @@ export class ReconnectingBaileysSocket implements BaileysSocket {
 
   readonly ev: BaileysSocket["ev"] = {
     on: (event, listener) => {
-      this.messageListeners.add(listener);
+      this.listeners[event].add(listener);
       this.current?.ev.on(event, listener);
     },
     off: (event, listener) => {
-      this.messageListeners.delete(listener);
+      this.listeners[event].delete(listener);
       this.current?.ev.off(event, listener);
     },
   };
 
   swap(next: BaileysSocket): void {
     this.current = next;
-    for (const listener of this.messageListeners) {
-      next.ev.on("messages.upsert", listener);
+    this.attach(next, "messages.upsert");
+    this.attach(next, "messaging-history.set");
+  }
+
+  private attach<E extends keyof SocketEvents>(
+    socket: BaileysSocket,
+    event: E
+  ): void {
+    for (const listener of this.listeners[event]) {
+      socket.ev.on(event, listener);
     }
+  }
+
+  requestPlaceholderResend(
+    key: WAMessageKey,
+    original?: Partial<WAMessage>
+  ): Promise<string | undefined> {
+    return this.require().requestPlaceholderResend(key, original);
+  }
+
+  updateMediaMessage(message: WAMessage): Promise<WAMessage> {
+    return this.require().updateMediaMessage(message);
   }
 
   private require(): BaileysSocket {

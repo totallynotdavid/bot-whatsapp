@@ -1,4 +1,8 @@
-import type { proto, WAMessage } from "@whiskeysockets/baileys";
+import {
+  getContentType,
+  type proto,
+  type WAMessage,
+} from "@whiskeysockets/baileys";
 
 type IMessage = proto.IMessage;
 
@@ -11,6 +15,7 @@ export function unwrapContent(
       current.ephemeralMessage?.message ??
       current.viewOnceMessage?.message ??
       current.viewOnceMessageV2?.message ??
+      current.viewOnceMessageV2Extension?.message ??
       current.documentWithCaptionMessage?.message;
     if (!next) break;
     current = next;
@@ -33,16 +38,30 @@ export function extractContextInfo(
   content: IMessage | null | undefined
 ): proto.IContextInfo | undefined {
   const inner = unwrapContent(content);
-  if (!inner) return undefined;
-  return (
-    inner.extendedTextMessage?.contextInfo ??
-    inner.imageMessage?.contextInfo ??
-    inner.videoMessage?.contextInfo ??
-    inner.audioMessage?.contextInfo ??
-    inner.documentMessage?.contextInfo ??
-    inner.stickerMessage?.contextInfo ??
-    undefined
-  );
+  const type = inner && getContentType(inner);
+  if (!type) return undefined;
+  const part = inner[type] as { contextInfo?: proto.IContextInfo | null };
+  return part.contextInfo ?? undefined;
+}
+
+export function isViewOnce(content: IMessage | null | undefined): boolean {
+  let current = content;
+  for (let depth = 0; current && depth < 4; depth++) {
+    if (
+      current.viewOnceMessage ||
+      current.viewOnceMessageV2 ||
+      current.viewOnceMessageV2Extension ||
+      current.imageMessage?.viewOnce ||
+      current.videoMessage?.viewOnce ||
+      current.audioMessage?.viewOnce
+    ) {
+      return true;
+    }
+    current =
+      current.ephemeralMessage?.message ??
+      current.documentWithCaptionMessage?.message;
+  }
+  return false;
 }
 
 // WhatsApp embeds the full quoted message in every reply's contextInfo, so a

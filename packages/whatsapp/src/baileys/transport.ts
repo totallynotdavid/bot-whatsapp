@@ -1,7 +1,10 @@
 import {
+  generateMessageIDV2,
   isJidGroup,
   proto,
+  type AnyMessageContent,
   type GroupParticipant,
+  type MiscMessageGenerationOptions,
   type WAMessage,
 } from "@whiskeysockets/baileys";
 import type {
@@ -25,6 +28,7 @@ import {
   isConversation,
   messageKey,
   messageRef,
+  sourceOf,
   toMessage,
   userRef,
 } from "./inbound";
@@ -32,11 +36,14 @@ import { buildQuotedMessage, extractContextInfo } from "./message-content";
 import { normalizePhoneNumber, toJid } from "./message-mapping";
 import type { MessageStore } from "./message-store";
 import { ACCEPTED, sendFailure, toContent } from "./outbound";
+import { OwnSends } from "./own-sends";
+import { ResendTracker } from "./resend";
 import type { BaileysConnection } from "./session";
 import type {
   BaileysSocket,
   MediaDownloader,
-  MessagesUpsertEvent,
+  SocketEvents,
+  SocketListener,
 } from "./socket-types";
 
 const CHAT_ID_HOSTS = /@(s\.whatsapp\.net|g\.us|lid)$/;
@@ -50,6 +57,8 @@ export interface BaileysTransportDeps {
   readonly logger: Logger;
   // Keeps the originals that a quoted reply embeds.
   readonly store: MessageStore;
+  // A message this returns true for is dropped before anything is kept.
+  readonly ignore?: (source: { chat: ChatRef; user: UserRef }) => boolean;
 }
 
 export class BaileysTransport implements Transport {
@@ -57,7 +66,13 @@ export class BaileysTransport implements Transport {
   readonly accepts = ACCEPTED;
 
   private sink?: (event: Inbound) => Promise<void>;
-  private listener?: (event: MessagesUpsertEvent) => Promise<void>;
+  private listeners?: {
+    upsert: SocketListener<"messages.upsert">;
+    history: SocketListener<"messaging-history.set">;
+  };
+  private history = Promise.resolve();
+  private readonly ownSends = new OwnSends();
+  private readonly resends: ResendTracker;
   private readonly inFlight = new Set<Promise<void>>();
   private readonly groupInfo = new Map<
     string,
@@ -66,13 +81,18 @@ export class BaileysTransport implements Transport {
 
   constructor(private readonly deps: BaileysTransportDeps) {
     this.channel = deps.channel;
+    this.resends = new ResendTracker(deps.socket, deps.logger);
   }
 
   async start(sink: (event: Inbound) => Promise<void>): Promise<void> {
     const { connection, socket } = this.deps;
     this.sink = sink;
-    this.listener = (event) => this.receive(event);
-    socket.ev.on("messages.upsert", this.listener);
+    this.listeners = {
+      upsert: (event) => this.receive(event),
+      history: (event) => this.receiveHistory(event),
+    };
+    socket.ev.on("messages.upsert", this.listeners.upsert);
+    socket.ev.on("messaging-history.set", this.listeners.history);
     connection.onState?.((state) => {
       void this.emit({ kind: "session", state });
     });
@@ -93,10 +113,14 @@ export class BaileysTransport implements Transport {
   }
 
   async stopReceiving(): Promise<void> {
-    if (this.listener) {
-      this.deps.socket.ev.off("messages.upsert", this.listener);
-      this.listener = undefined;
+    if (this.listeners) {
+      const { ev } = this.deps.socket;
+      ev.off("messages.upsert", this.listeners.upsert);
+      ev.off("messaging-history.set", this.listeners.history);
+      this.listeners = undefined;
     }
+    this.resends.stop();
+    await this.history;
     await Promise.all(this.inFlight);
   }
 
@@ -125,7 +149,7 @@ export class BaileysTransport implements Transport {
     }
 
     try {
-      const sent = await this.deps.socket.sendMessage(chat.id, message, {
+      const sent = await this.sendOwn(chat.id, message, {
         quoted: replyTo && this.original(replyTo),
       });
       if (!sent?.key.id) {
@@ -163,7 +187,7 @@ export class BaileysTransport implements Transport {
 
   readonly reactions: Reactions = {
     react: async (ref, emoji) => {
-      await this.deps.socket.sendMessage(ref.chat.id, {
+      await this.sendOwn(ref.chat.id, {
         react: { text: emoji, key: this.original(ref).key },
       });
     },
@@ -243,28 +267,81 @@ export class BaileysTransport implements Transport {
     }
   }
 
-  private async receive({ messages, type }: MessagesUpsertEvent) {
-    // History sync and this process's own sends arrive as other types.
-    if (type !== "notify") return;
-
-    const handled = messages.map((raw) => {
-      this.deps.store.record(raw);
-      const quoted = buildQuotedMessage(
-        raw.key.remoteJid ?? "",
-        extractContextInfo(raw.message)
-      );
-      if (quoted) this.deps.store.recordIfAbsent(quoted);
-      if (!isConversation(raw)) return undefined;
-
-      const run = this.deliver(raw);
-      this.inFlight.add(run);
-      void run.finally(() => this.inFlight.delete(run));
-      return run;
+  // The id is remembered before the send: Baileys can deliver the message back
+  // before the send resolves.
+  private async sendOwn(
+    jid: string,
+    content: AnyMessageContent,
+    options?: MiscMessageGenerationOptions
+  ): Promise<WAMessage | undefined> {
+    const messageId = generateMessageIDV2(this.deps.socket.user?.id);
+    this.ownSends.add(messageId);
+    const sent = await this.deps.socket.sendMessage(jid, content, {
+      ...options,
+      messageId,
     });
+    if (sent?.key.id) this.ownSends.add(sent.key.id);
+    return sent;
+  }
+
+  private accepted(raw: WAMessage): boolean {
+    return (
+      !this.ownSends.has(raw.key.id ?? "") &&
+      !this.deps.ignore?.(sourceOf(this.channel, raw))
+    );
+  }
+
+  // "append" carries what arrived while this device was offline.
+  private async receive({ messages, type }: SocketEvents["messages.upsert"]) {
+    if (type !== "notify" && type !== "append") return;
+
+    const handled = messages
+      .filter((raw) => this.accepted(raw))
+      .map((raw) => {
+        this.deps.store.record(raw);
+        const quoted = buildQuotedMessage(
+          raw.key.remoteJid ?? "",
+          extractContextInfo(raw.message)
+        );
+        if (quoted) this.deps.store.recordIfAbsent(quoted);
+        if (!isConversation(raw)) return undefined;
+        this.followUnreadable(raw);
+
+        const run = this.deliver(raw);
+        this.inFlight.add(run);
+        void run.finally(() => this.inFlight.delete(run));
+        return run;
+      });
     await Promise.all(handled);
   }
 
-  private async deliver(raw: WAMessage): Promise<void> {
+  // One at a time, and not kept in the store: a full history would push out
+  // the recent messages that replies and resends need.
+  private receiveHistory({
+    messages,
+  }: SocketEvents["messaging-history.set"]): Promise<void> {
+    this.history = this.deliverAfter(this.history, messages);
+    return this.history;
+  }
+
+  private async deliverAfter(
+    previous: Promise<void>,
+    messages: readonly WAMessage[]
+  ): Promise<void> {
+    await previous;
+    for (const raw of messages) {
+      if (this.accepted(raw) && isConversation(raw)) {
+        await this.deliver(raw, true);
+      }
+    }
+  }
+
+  private followUnreadable(raw: WAMessage): void {
+    if (raw.message) this.resends.resolve(raw.key.id ?? "");
+    else if (!raw.key.fromMe) this.resends.track(raw);
+  }
+
+  private async deliver(raw: WAMessage, history?: true): Promise<void> {
     try {
       const message = await toMessage(
         this.deps.socket,
@@ -274,7 +351,7 @@ export class BaileysTransport implements Transport {
       );
       await this.emit({
         kind: raw.key.fromMe ? "own-message" : "message",
-        message,
+        message: history ? { ...message, history } : message,
       });
     } catch (error) {
       this.deps.logger("error", "WhatsApp message processing failed", {
