@@ -1,9 +1,17 @@
 import { readFile } from "node:fs/promises";
+import {
+  createFakeGroupManagement,
+  type FakeGroup,
+  type FakeGroupChange,
+  type FakeMember,
+} from "./fake-groups";
 import type {
   ChatRef,
+  Contact,
   Contacts,
   DownloadedMedia,
   GroupAdmin,
+  GroupManagement,
   Inbound,
   MediaRef,
   MediaType,
@@ -29,7 +37,16 @@ const ALL_KINDS: readonly OutgoingKind[] = [
   "template",
 ];
 
-export type Capability = "reactions" | "groups" | "edits" | "contacts";
+export type { FakeGroup, FakeGroupChange, FakeMember } from "./fake-groups";
+
+export type Capability =
+  | "reactions"
+  | "groups"
+  | "groupManagement"
+  | "edits"
+  | "contacts";
+
+const SELF_PHONE = "51900000001";
 
 export interface FakeOptions {
   readonly channel?: string;
@@ -67,11 +84,6 @@ export interface FakeSend {
   readonly payload?: Buffer;
 }
 
-export interface FakeMember {
-  readonly user: UserRef;
-  readonly isAdmin: boolean;
-}
-
 export type FakeAction =
   | { readonly kind: "send"; readonly send: FakeSend }
   | { readonly kind: "react"; readonly ref: MessageRef; readonly emoji: string }
@@ -86,13 +98,17 @@ export class FakeTransport implements Transport {
 
   readonly reactions?: Reactions;
   readonly groups?: GroupAdmin;
+  readonly groupManagement?: GroupManagement;
   readonly edits?: MessageEdits;
   readonly contacts?: Contacts;
 
   readonly sent: FakeSend[] = [];
   readonly reacted: { ref: MessageRef; emoji: string }[] = [];
   readonly removed: { chat: ChatRef; user: UserRef }[] = [];
-  readonly deleted: { ref: MessageRef; forEveryone: boolean }[] = [];
+  readonly revoked: MessageRef[] = [];
+  readonly groupChanges: FakeGroupChange[] = [];
+  // Picture URLs by user id.
+  readonly pictures = new Map<string, string>();
   readonly connectionEvents: string[] = [];
   // Sends, reactions and removals in the order they happened.
   readonly log: FakeAction[] = [];
@@ -102,7 +118,7 @@ export class FakeTransport implements Transport {
   private counter = 0;
   private nextFailure?: SendOutcome;
   private readonly inFlight = new Set<Promise<void>>();
-  private readonly members = new Map<string, FakeMember[]>();
+  private readonly groupState = new Map<string, FakeGroup>();
   private readonly media = new Map<string, DownloadedMedia>();
 
   constructor(options: FakeOptions = {}) {
@@ -131,28 +147,36 @@ export class FakeTransport implements Transport {
           if (!members.some((member) => member.user.id === user.id)) {
             throw new Error(`${user.id} is not a member of ${chat.id}`);
           }
-          this.members.set(
-            chat.id,
+          this.setGroup(
+            chat,
             members.filter((member) => member.user.id !== user.id)
           );
           this.removed.push({ chat, user });
           this.log.push({ kind: "remove", chat, user });
         },
-        self: () => this.user("51900000001"),
+        self: () => this.user(SELF_PHONE),
       };
+    }
+    if (has("groupManagement")) {
+      this.groupManagement = createFakeGroupManagement({
+        groups: this.groupState,
+        changes: this.groupChanges,
+        chat: (name) => this.groupChat(name),
+        self: this.user(SELF_PHONE),
+      });
     }
     if (has("edits")) {
       this.edits = {
-        delete: async (ref) => {
-          this.deleted.push({ ref, forEveryone: false });
-        },
         revoke: async (ref) => {
-          this.deleted.push({ ref, forEveryone: true });
+          this.revoked.push(ref);
         },
       };
     }
     if (has("contacts")) {
-      this.contacts = { phoneOf: async (user) => user.phone ?? null };
+      this.contacts = {
+        phoneOf: async (user) => user.phone ?? null,
+        pictureUrl: async (user) => this.pictures.get(user.id) ?? null,
+      };
     }
   }
 
@@ -169,7 +193,13 @@ export class FakeTransport implements Transport {
   }
 
   setGroup(chat: ChatRef, members: readonly FakeMember[]): void {
-    this.members.set(chat.id, [...members]);
+    const name =
+      this.groupState.get(chat.id)?.name ?? chat.id.replace(/^group:/, "");
+    this.groupState.set(chat.id, { chat, name, members: [...members] });
+  }
+
+  async reportContact(contact: Contact): Promise<void> {
+    await this.emit({ kind: "contact", contact });
   }
 
   failNextSend(
@@ -308,6 +338,6 @@ export class FakeTransport implements Transport {
 
   private membersOf(chat: ChatRef): FakeMember[] {
     if (chat.kind !== "group") throw new Error("Chat is not a group");
-    return this.members.get(chat.id) ?? [];
+    return this.groupState.get(chat.id)?.members ?? [];
   }
 }

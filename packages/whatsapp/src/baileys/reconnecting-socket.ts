@@ -33,6 +33,8 @@ export class ReconnectingBaileysSocket implements BaileysSocket {
   private readonly listeners: Listeners = {
     "messages.upsert": new Set(),
     "messaging-history.set": new Set(),
+    "contacts.upsert": new Set(),
+    "contacts.update": new Set(),
   };
 
   get user(): BaileysSocket["user"] {
@@ -58,6 +60,8 @@ export class ReconnectingBaileysSocket implements BaileysSocket {
     this.current = next;
     this.attach(next, "messages.upsert");
     this.attach(next, "messaging-history.set");
+    this.attach(next, "contacts.upsert");
+    this.attach(next, "contacts.update");
   }
 
   private attach<E extends keyof SocketEvents>(
@@ -101,8 +105,64 @@ export class ReconnectingBaileysSocket implements BaileysSocket {
     jid: string,
     participants: string[],
     action: ParticipantAction
-  ): Promise<readonly { readonly status: string }[]> {
+  ): ReturnType<BaileysSocket["groupParticipantsUpdate"]> {
     return this.require().groupParticipantsUpdate(jid, participants, action);
+  }
+
+  groupFetchAllParticipating(): Promise<Record<string, GroupMetadata>> {
+    return this.require().groupFetchAllParticipating();
+  }
+
+  groupCreate(subject: string, participants: string[]): Promise<GroupMetadata> {
+    return this.require().groupCreate(subject, participants);
+  }
+
+  groupUpdateSubject(jid: string, subject: string): Promise<void> {
+    return this.require().groupUpdateSubject(jid, subject);
+  }
+
+  groupUpdateDescription(jid: string, description?: string): Promise<void> {
+    return this.require().groupUpdateDescription(jid, description);
+  }
+
+  groupSettingUpdate(
+    ...args: Parameters<BaileysSocket["groupSettingUpdate"]>
+  ): Promise<void> {
+    return this.require().groupSettingUpdate(...args);
+  }
+
+  groupMemberAddMode(
+    ...args: Parameters<BaileysSocket["groupMemberAddMode"]>
+  ): Promise<void> {
+    return this.require().groupMemberAddMode(...args);
+  }
+
+  groupJoinApprovalMode(jid: string, mode: "on" | "off"): Promise<void> {
+    return this.require().groupJoinApprovalMode(jid, mode);
+  }
+
+  groupInviteCode(jid: string): Promise<string | undefined> {
+    return this.require().groupInviteCode(jid);
+  }
+
+  groupRevokeInvite(jid: string): Promise<string | undefined> {
+    return this.require().groupRevokeInvite(jid);
+  }
+
+  groupLeave(jid: string): Promise<void> {
+    return this.require().groupLeave(jid);
+  }
+
+  updateProfilePicture(jid: string, image: Buffer): Promise<void> {
+    return this.require().updateProfilePicture(jid, image);
+  }
+
+  removeProfilePicture(jid: string): Promise<void> {
+    return this.require().removeProfilePicture(jid);
+  }
+
+  profilePictureUrl(jid: string, type: "image"): Promise<string | undefined> {
+    return this.require().profilePictureUrl(jid, type);
   }
 
   // A process that never connected has nothing to close.

@@ -12,6 +12,7 @@ import type { RawBaileysSocket } from "../../src/baileys/connection";
 import type {
   BaileysSocket,
   MessagesUpsertEvent,
+  SocketEvents,
 } from "../../src/baileys/socket-types";
 import type { Logger } from "../../src/logger";
 
@@ -58,8 +59,14 @@ const toJid = (phoneNumber: string): string => `${phoneNumber}@s.whatsapp.net`;
 // Fakes the baileys WASocket at the boundary the adapter calls: no network,
 // no real WhatsApp connection.
 export class FakeBaileysSocket extends EventEmitter implements BaileysSocket {
-  user?: { id?: string } = { id: "51900000001:1@s.whatsapp.net" };
+  user?: { id?: string; lid?: string } = {
+    id: "51900000001:1@s.whatsapp.net",
+  };
   readonly events: string[] = [];
+  // Group and profile calls, as the library method and its arguments.
+  readonly calls: unknown[][] = [];
+  // The URL to answer, or the error WhatsApp's refusal raises.
+  picture: string | Error | undefined;
   readonly ev: BaileysSocket["ev"];
   lastStickerPayload?: Buffer;
   private readonly groups = new Map<string, FakeGroupParticipant[]>();
@@ -170,12 +177,91 @@ export class FakeBaileysSocket extends EventEmitter implements BaileysSocket {
   // As the real socket does, delivers a sent message back as an "append".
   echoSends = false;
 
-  async deliverHistory(messages: WAMessage[]): Promise<void> {
+  async deliverHistory(
+    messages: WAMessage[],
+    contacts: SocketEvents["contacts.upsert"] = []
+  ): Promise<void> {
     await Promise.all(
       this.listeners("messaging-history.set").map((listener) =>
-        listener({ messages })
+        listener({ messages, contacts })
       )
     );
+  }
+
+  async deliverContacts<E extends "contacts.upsert" | "contacts.update">(
+    event: E,
+    entries: SocketEvents[E]
+  ): Promise<void> {
+    await Promise.all(
+      this.listeners(event).map((listener) => listener(entries))
+    );
+  }
+
+  async groupFetchAllParticipating(): Promise<Record<string, GroupMetadata>> {
+    const entries = await Promise.all(
+      [...this.groups.keys()].map(
+        async (jid) => [jid, await this.groupMetadata(jid)] as const
+      )
+    );
+    return Object.fromEntries(entries);
+  }
+
+  async groupCreate(
+    subject: string,
+    participants: string[]
+  ): Promise<GroupMetadata> {
+    this.calls.push(["groupCreate", subject, participants]);
+    return { id: "120363000000000009@g.us" } as GroupMetadata;
+  }
+
+  async groupUpdateSubject(jid: string, subject: string): Promise<void> {
+    this.calls.push(["groupUpdateSubject", jid, subject]);
+  }
+
+  async groupUpdateDescription(
+    jid: string,
+    description?: string
+  ): Promise<void> {
+    this.calls.push(["groupUpdateDescription", jid, description]);
+  }
+
+  async groupSettingUpdate(jid: string, setting: string): Promise<void> {
+    this.calls.push(["groupSettingUpdate", jid, setting]);
+  }
+
+  async groupMemberAddMode(jid: string, mode: string): Promise<void> {
+    this.calls.push(["groupMemberAddMode", jid, mode]);
+  }
+
+  async groupJoinApprovalMode(jid: string, mode: string): Promise<void> {
+    this.calls.push(["groupJoinApprovalMode", jid, mode]);
+  }
+
+  async groupInviteCode(jid: string): Promise<string> {
+    this.calls.push(["groupInviteCode", jid]);
+    return "current";
+  }
+
+  async groupRevokeInvite(jid: string): Promise<string> {
+    this.calls.push(["groupRevokeInvite", jid]);
+    return "fresh";
+  }
+
+  async groupLeave(jid: string): Promise<void> {
+    this.calls.push(["groupLeave", jid]);
+  }
+
+  async updateProfilePicture(jid: string, image: Buffer): Promise<void> {
+    this.calls.push(["updateProfilePicture", jid, image.toString()]);
+  }
+
+  async removeProfilePicture(jid: string): Promise<void> {
+    this.calls.push(["removeProfilePicture", jid]);
+  }
+
+  async profilePictureUrl(): Promise<string | undefined> {
+    if (this.picture instanceof Error) throw this.picture;
+    return this.picture;
   }
 
   async sendMessage(
@@ -315,6 +401,36 @@ export class FakeRawSocket extends EventEmitter implements RawBaileysSocket {
 
   async groupParticipantsUpdate(): Promise<{ status: string }[]> {
     return [];
+  }
+
+  async groupFetchAllParticipating(): Promise<Record<string, never>> {
+    return {};
+  }
+
+  async groupCreate(): Promise<never> {
+    throw new Error("not used by these tests");
+  }
+
+  async groupUpdateSubject(): Promise<void> {}
+  async groupUpdateDescription(): Promise<void> {}
+  async groupSettingUpdate(): Promise<void> {}
+  async groupMemberAddMode(): Promise<void> {}
+  async groupJoinApprovalMode(): Promise<void> {}
+
+  async groupInviteCode(): Promise<undefined> {
+    return undefined;
+  }
+
+  async groupRevokeInvite(): Promise<undefined> {
+    return undefined;
+  }
+
+  async groupLeave(): Promise<void> {}
+  async updateProfilePicture(): Promise<void> {}
+  async removeProfilePicture(): Promise<void> {}
+
+  async profilePictureUrl(): Promise<undefined> {
+    return undefined;
   }
 
   async end(): Promise<void> {}

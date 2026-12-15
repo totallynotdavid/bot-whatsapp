@@ -18,7 +18,10 @@ export interface SocketEvents {
   "messaging-history.set": Pick<
     BaileysEventMap["messaging-history.set"],
     "messages"
-  >;
+  > &
+    Partial<Pick<BaileysEventMap["messaging-history.set"], "contacts">>;
+  "contacts.upsert": BaileysEventMap["contacts.upsert"];
+  "contacts.update": BaileysEventMap["contacts.update"];
 }
 
 export type SocketListener<E extends keyof SocketEvents> = (
@@ -29,7 +32,7 @@ export type SocketListener<E extends keyof SocketEvents> = (
 // structurally compatible) that this adapter calls. Kept narrow so fakes in
 // tests only need to implement what the adapter actually uses.
 export interface BaileysSocket {
-  readonly user?: { readonly id?: string };
+  readonly user?: { readonly id?: string; readonly lid?: string };
   readonly ev: {
     on<E extends keyof SocketEvents>(
       event: E,
@@ -57,7 +60,32 @@ export interface BaileysSocket {
     jid: string,
     participants: string[],
     action: ParticipantAction
-  ): Promise<readonly { readonly status: string }[]>;
+  ): Promise<
+    readonly {
+      readonly status: string;
+      readonly jid?: string;
+      readonly phoneNumber?: string;
+    }[]
+  >;
+  groupFetchAllParticipating(): Promise<Record<string, GroupMetadata>>;
+  groupCreate(subject: string, participants: string[]): Promise<GroupMetadata>;
+  groupUpdateSubject(jid: string, subject: string): Promise<void>;
+  groupUpdateDescription(jid: string, description?: string): Promise<void>;
+  groupSettingUpdate(
+    jid: string,
+    setting: "announcement" | "not_announcement" | "locked" | "unlocked"
+  ): Promise<void>;
+  groupMemberAddMode(
+    jid: string,
+    mode: "admin_add" | "all_member_add"
+  ): Promise<void>;
+  groupJoinApprovalMode(jid: string, mode: "on" | "off"): Promise<void>;
+  groupInviteCode(jid: string): Promise<string | undefined>;
+  groupRevokeInvite(jid: string): Promise<string | undefined>;
+  groupLeave(jid: string): Promise<void>;
+  updateProfilePicture(jid: string, image: Buffer): Promise<void>;
+  removeProfilePicture(jid: string): Promise<void>;
+  profilePictureUrl(jid: string, type: "image"): Promise<string | undefined>;
   end(error: Error | undefined): Promise<void>;
   // Baileys' own map between a phone-number jid and a LID jid. getLIDForPN
   // asks WhatsApp about a number it has not seen; getPNForLID only reads.
