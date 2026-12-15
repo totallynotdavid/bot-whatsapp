@@ -98,6 +98,11 @@ event, so Meta delivers again after a failure or during shutdown. It reads only
 the events of its own phone number. Subscribe the `messages` field, and
 `smb_message_echoes` for what the business writes in its phone app.
 
+A host that serves one webhook for many numbers uses `createWebhook` and
+`parseWebhook` from `@risinghq/whatsapp/cloud` instead of one transport per
+number. `createWebhook` checks the signature and the handshake. Its `take` finds
+each number's channel and passes the body to `parseWebhook`.
+
 The Cloud API limits what the transport can do:
 
 - Chats are direct only, addressed by phone number. A sender known only by a
