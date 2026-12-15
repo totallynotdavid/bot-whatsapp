@@ -15,7 +15,10 @@ updates:
     ignore:
       - dependency-name: >-
           @hapi/boom
-      - dependency-name: puppeteer
+      # GHSA-gr39-hf76-ppfv: any caller can rewrite the LID-to-phone mapping.
+      - dependency-name: >-
+          @whiskeysockets/baileys
+        versions: ["7.1.1", "7.2.0", "7.2.1"]
 
   - package-ecosystem: github-actions
     directories:
@@ -30,7 +33,3 @@ updates:
           - major
           - minor
           - patch
-    ignore:
-      - dependency-name: >-
-          @hapi/boom
-      - dependency-name: puppeteer
