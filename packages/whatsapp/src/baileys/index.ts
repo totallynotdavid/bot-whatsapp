@@ -15,7 +15,7 @@ import { MessageStore } from "./message-store";
 import { ReconnectingBaileysSocket } from "./reconnecting-socket";
 import { createBaileysConnection, type LibrarySession } from "./session";
 import type { MediaDownloader } from "./socket-types";
-import { BaileysTransport } from "./transport";
+import { BaileysTransport, type BaileysTransportDeps } from "./transport";
 
 const DEFAULT_AUTH_DIR = ".baileys_auth";
 
@@ -24,10 +24,9 @@ export interface BaileysTransportOptions {
   readonly db?: DatabaseSync;
   readonly logger?: Logger;
   readonly onQr?: QrHandler;
+  // Chats or people whose messages are dropped before anything is kept.
+  readonly ignore?: BaileysTransportDeps["ignore"];
 }
-
-const downloadContent: MediaDownloader = (message) =>
-  downloadMediaMessage(message, "buffer", {});
 
 export function createBaileysTransport(
   options: BaileysTransportOptions & { readonly channel?: string }
@@ -35,7 +34,7 @@ export function createBaileysTransport(
   return new BaileysTransport({
     ...wire(options),
     channel: options.channel ?? "whatsapp",
-    downloadContent,
+    ignore: options.ignore,
   });
 }
 
@@ -54,7 +53,19 @@ function wire(options: BaileysTransportOptions) {
     options.onQr
   );
 
-  return { connection, socket: proxy, logger, store };
+  // With the socket, Baileys can ask the sender to upload expired media again.
+  const downloadContent: MediaDownloader = (message) =>
+    downloadMediaMessage(
+      message,
+      "buffer",
+      {},
+      {
+        reuploadRequest: (stale) => proxy.updateMediaMessage(stale),
+        logger: bridgeLibraryLogger(logger),
+      }
+    );
+
+  return { connection, socket: proxy, logger, store, downloadContent };
 }
 
 async function openLibrary(

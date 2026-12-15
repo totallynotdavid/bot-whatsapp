@@ -4,6 +4,7 @@
 
 import type {
   ChatRef,
+  ContentKind,
   Inbound,
   MediaType,
   Message,
@@ -66,6 +67,9 @@ const message = z.object({
   audio: media.optional(),
   document: media.optional(),
   sticker: media.optional(),
+  reaction: z
+    .object({ message_id: text, emoji: z.string().optional() })
+    .optional(),
   context: z
     .object({
       id: z.string().optional(),
@@ -79,6 +83,7 @@ const message = z.object({
       source_url: z.string().optional(),
       headline: z.string().optional(),
       body: z.string().optional(),
+      ctwa_clid: z.string().optional(),
     })
     .optional(),
 });
@@ -100,8 +105,12 @@ const MEDIA_TYPES: readonly MediaType[] = [
   "sticker",
 ];
 // Changes to an earlier message, or notices, which no one reads as a message.
-const SILENT_TYPES = new Set(["reaction", "revoke", "edit", "system"]);
-const OTHER_TYPES = new Set(["location", "contacts", "order"]);
+const SILENT_TYPES = new Set(["revoke", "edit", "system"]);
+const OTHER_TYPES: ReadonlyMap<string, ContentKind> = new Map([
+  ["location", "location"],
+  ["contacts", "contact"],
+  ["order", "unsupported"],
+]);
 
 export interface Parsed {
   readonly events: Inbound[];
@@ -191,6 +200,21 @@ function toMessage(
   if (SILENT_TYPES.has(raw.type)) return null;
 
   const ref: MessageRef = { chat, id: raw.id };
+  if (raw.type === "reaction") {
+    return raw.reaction
+      ? {
+          ref,
+          chat,
+          sender: { id: sender, phone: sender },
+          senderName,
+          timestamp: new Date(raw.timestamp * 1000),
+          text: raw.reaction.emoji ?? "",
+          content: "reaction",
+          mentions: [],
+          quoted: { ref: { chat, id: raw.reaction.message_id } },
+        }
+      : null;
+  }
   const type = MEDIA_TYPES.find((kind) => kind === raw.type);
   const file = type && raw[type];
   const pressed = raw.interactive?.button_reply ?? raw.interactive?.list_reply;
@@ -220,16 +244,21 @@ function toMessage(
       fileName: file.filename,
       token: file.id,
     },
+    content: OTHER_TYPES.get(raw.type),
     buttonId: pressed?.id ?? raw.button?.payload,
     mentions: [],
     quoted: raw.context?.id ? { ref: { chat, id: raw.context.id } } : undefined,
-    forwarded:
-      raw.context?.forwarded || raw.context?.frequently_forwarded || undefined,
+    forwarded: raw.context?.frequently_forwarded
+      ? "many"
+      : raw.context?.forwarded
+        ? "once"
+        : undefined,
     referral: raw.referral && {
       sourceId: raw.referral.source_id,
       sourceUrl: raw.referral.source_url,
       headline: raw.referral.headline,
       body: raw.referral.body,
+      clickId: raw.referral.ctwa_clid,
     },
     unreadable: readable ? undefined : true,
   };

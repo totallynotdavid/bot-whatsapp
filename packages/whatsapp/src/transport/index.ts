@@ -23,6 +23,9 @@ export interface UserRef {
   // Stable for one person on one channel. It is not always a phone number.
   readonly id: string;
   readonly phone?: string;
+  // The channel's id for a person that does not reveal their number, such as a
+  // Baileys LID. It can be known alongside the phone.
+  readonly privateId?: string;
 }
 
 export interface MessageRef {
@@ -49,7 +52,18 @@ export interface Referral {
   readonly sourceUrl?: string;
   readonly headline?: string;
   readonly body?: string;
+  // Ties the message to one click on the ad.
+  readonly clickId?: string;
 }
+
+// What a message holds when it is more than text and a downloadable file.
+export type ContentKind =
+  | "contact"
+  | "location"
+  | "poll"
+  | "reaction"
+  | "view-once"
+  | "unsupported";
 
 export interface QuotedMessage {
   readonly ref: MessageRef;
@@ -65,17 +79,23 @@ export interface Message {
   readonly sender: UserRef;
   readonly senderName?: string;
   readonly timestamp: Date;
-  // The body or the caption; "" when the message has neither.
+  // The body or the caption; "" when the message has neither. For a reaction,
+  // the emoji, or "" when it was removed; `quoted` names the target.
   readonly text: string;
   readonly media?: MediaRef;
+  readonly content?: ContentKind;
   // Set when the person pressed a button.
   readonly buttonId?: string;
   readonly mentions: readonly UserRef[];
   readonly quoted?: QuotedMessage;
-  readonly forwarded?: boolean;
+  readonly forwarded?: "once" | "many";
   readonly referral?: Referral;
-  // The backend delivered a message it could not decrypt or understand.
+  // The backend delivered a message it could not decrypt or understand. A
+  // readable copy may follow under the same id.
   readonly unreadable?: boolean;
+  // Old messages the backend replayed when the account was linked. They are
+  // for records, not for answering.
+  readonly history?: boolean;
 }
 
 export type DeliveryStatus = "sent" | "delivered" | "read" | "failed";

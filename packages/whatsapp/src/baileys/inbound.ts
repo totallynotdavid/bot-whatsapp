@@ -11,6 +11,7 @@ import {
 } from "@whiskeysockets/baileys";
 import type {
   ChatRef,
+  ContentKind,
   MediaRef,
   MediaType,
   Message,
@@ -22,6 +23,7 @@ import { phoneJid } from "./group-members";
 import {
   extractBody,
   extractContextInfo,
+  isViewOnce,
   toDate,
   unwrapContent,
 } from "./message-content";
@@ -36,10 +38,31 @@ const MEDIA_CONTENT = {
   audioMessage: "audio",
   documentMessage: "document",
   stickerMessage: "sticker",
+  ptvMessage: "video",
 } as const satisfies Record<string, MediaType>;
 
+const TEXT_CONTENT = new Set(["conversation", "extendedTextMessage"]);
+
+const CONTENT_KINDS: ReadonlyMap<string, ContentKind> = new Map([
+  ["contactMessage", "contact"],
+  ["contactsArrayMessage", "contact"],
+  ["locationMessage", "location"],
+  ["liveLocationMessage", "location"],
+  ["pollCreationMessage", "poll"],
+  ["pollCreationMessageV2", "poll"],
+  ["pollCreationMessageV3", "poll"],
+  ["reactionMessage", "reaction"],
+]);
+
 // Content that changes another message instead of being one.
-const CONTROL_CONTENT = new Set(["reactionMessage", "protocolMessage"]);
+const CONTROL_CONTENT = new Set([
+  "protocolMessage",
+  "editedMessage",
+  "encReactionMessage",
+  "keepInChatMessage",
+  "pinInChatMessage",
+  "pollUpdateMessage",
+]);
 
 export function chatRef(channel: string, jid: string): ChatRef {
   return { channel, id: jid, kind: isJidGroup(jid) ? "group" : "direct" };
@@ -69,6 +92,28 @@ export function userRef(jid: string): UserRef {
   return { id: toJid(phone), phone };
 }
 
+function withPrivateId(
+  user: UserRef,
+  ...jids: (string | null | undefined)[]
+): UserRef {
+  const lid = jids.find((jid) => jid?.endsWith("@lid"));
+  return lid ? { ...user, privateId: jidNormalizedUser(lid) } : user;
+}
+
+// The chat and person a message belongs to, read from its key alone.
+export function sourceOf(
+  channel: string,
+  raw: WAMessage
+): { chat: ChatRef; user: UserRef } {
+  const chat = chatRef(channel, raw.key.remoteJid ?? "");
+  const [id, alt] =
+    chat.kind === "group"
+      ? [raw.key.participant ?? raw.participant ?? "", raw.key.participantAlt]
+      : [chat.id, raw.key.remoteJidAlt];
+  const phone = alt?.endsWith(PHONE_HOST) ? alt : id;
+  return { chat, user: withPrivateId(userRef(phone), id, alt) };
+}
+
 // Reads only what Baileys already knows: no request leaves for a message.
 export async function resolveUser(
   socket: BaileysSocket,
@@ -89,6 +134,8 @@ function mediaRef(
   message: MessageRef,
   content: proto.IMessage | null | undefined
 ): MediaRef | undefined {
+  // View-once media is for the recipient's eyes, so it is never offered.
+  if (isViewOnce(content)) return undefined;
   const inner = unwrapContent(content);
   const key = getContentType(inner);
   if (!inner || !key || !(key in MEDIA_CONTENT)) return undefined;
@@ -126,7 +173,26 @@ function referral(
     sourceUrl: ad.sourceUrl ?? undefined,
     headline: ad.title ?? undefined,
     body: ad.body ?? undefined,
+    clickId: ad.ctwaClid ?? undefined,
   };
+}
+
+function forwarded(
+  context: proto.IContextInfo | undefined
+): Message["forwarded"] {
+  const score = context?.forwardingScore ?? 0;
+  // WhatsApp shows "forwarded many times" from this score.
+  if (score >= 5) return "many";
+  return context?.isForwarded || score > 0 ? "once" : undefined;
+}
+
+function contentKind(
+  content: proto.IMessage | null | undefined
+): ContentKind | undefined {
+  if (isViewOnce(content)) return "view-once";
+  const key = getContentType(unwrapContent(content));
+  if (!key || TEXT_CONTENT.has(key) || key in MEDIA_CONTENT) return undefined;
+  return CONTENT_KINDS.get(key) ?? "unsupported";
 }
 
 function isUndecrypted(raw: WAMessage): boolean {
@@ -167,7 +233,7 @@ export async function toMessage(
   const senderJid = raw.key.fromMe
     ? (socket.user?.id ?? "")
     : chat.kind === "group"
-      ? (raw.key.participant ?? "")
+      ? (raw.key.participant ?? raw.participant ?? "")
       : jid;
   const senderAlt = raw.key.fromMe
     ? undefined
@@ -192,20 +258,30 @@ export async function toMessage(
     };
   }
 
+  const reaction = unwrapContent(raw.message)?.reactionMessage;
+  if (reaction?.key) {
+    quoted = { ref: messageRef(chat, reaction.key) };
+  }
+
   return {
     ref,
     chat,
     chatName: group?.name,
-    sender: await user(senderJid, senderAlt),
+    sender: withPrivateId(
+      await user(senderJid, senderAlt),
+      senderJid,
+      senderAlt
+    ),
     senderName: raw.pushName ?? undefined,
     timestamp: toDate(raw.messageTimestamp),
-    text: extractBody(raw.message),
+    text: reaction ? (reaction.text ?? "") : extractBody(raw.message),
     media: mediaRef(ref, raw.message),
+    content: contentKind(raw.message),
     mentions: await Promise.all(
       (context?.mentionedJid ?? []).map((id) => user(id))
     ),
     quoted,
-    forwarded: context?.isForwarded ?? undefined,
+    forwarded: forwarded(context),
     referral: referral(context),
     unreadable: isUndecrypted(raw) || undefined,
   };
