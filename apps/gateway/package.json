@@ -2,7 +2,7 @@
   "name": "gateway",
   "version": "0.0.1",
   "private": true,
-  "description": "Holds one linked WhatsApp account and relays it over signed HTTP",
+  "description": "Holds many linked WhatsApp accounts and relays them over signed HTTP",
   "license": "MIT",
   "author": "totallynotdavid",
   "type": "module",

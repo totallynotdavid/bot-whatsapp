@@ -15,6 +15,7 @@ export type Post = (url: string, init: RequestInit) => Promise<Response>;
 
 export interface SpoolOptions {
   readonly db: DatabaseSync;
+  readonly channel: string;
   readonly url: string;
   readonly secret: string;
   readonly log: Logger;
@@ -79,7 +80,11 @@ export class Spool {
         .prepare("DELETE FROM gateway_spool WHERE lane = 'session'")
         .run();
     }
-    const envelope: EventEnvelope = { id, event };
+    const envelope: EventEnvelope = {
+      id,
+      channel: this.options.channel,
+      event,
+    };
     this.options.db
       .prepare(
         "INSERT INTO gateway_spool (id, lane, body, created_at) VALUES (?, ?, ?, ?)"

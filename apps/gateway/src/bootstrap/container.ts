@@ -1,44 +1,60 @@
 import { createBaileysTransport } from "@risinghq/whatsapp/baileys";
-import { createGateway, type Gateway } from "@risinghq/whatsapp/gateway";
+import {
+  createGateway,
+  createGatewayHost,
+  type GatewayHost,
+} from "@risinghq/whatsapp/gateway";
 import type { Logger } from "@risinghq/whatsapp/logger";
-import { openDatabase, type DatabaseSync } from "@risinghq/whatsapp/sqlite";
-import { renderQrToTerminal } from "@risinghq/whatsapp/terminal-qr";
+import { openDatabase } from "@risinghq/whatsapp/sqlite";
+import { mkdirSync, readdirSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Config } from "../config";
 
-export interface Container {
-  readonly db: DatabaseSync;
-  readonly gateway: Gateway;
-}
+// Each session keeps its keys, its spool and its send record in one folder, so
+// removing the folder forgets the session whole.
+export function buildHost(config: Config, log: Logger): GatewayHost {
+  const root = join(config.DATA_DIR, "sessions");
+  mkdirSync(root, { recursive: true });
+  const folder = (channel: string) => join(root, channel);
 
-export async function buildContainer(
-  config: Config,
-  log: Logger,
-  onSessionEnded: () => void
-): Promise<Container> {
-  const db = openDatabase(join(config.DATA_DIR, "gateway.sqlite"));
-  let pairing: string | null = null;
-
-  const transport = await createBaileysTransport({
-    authDir: join(config.DATA_DIR, "auth"),
-    db,
+  return createGatewayHost({
+    apiToken: config.GATEWAY_API_TOKEN,
     logger: log,
-    onQr: (qr) => {
-      pairing = qr;
-      renderQrToTerminal(qr);
+    known: () =>
+      readdirSync(root, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name),
+    forget: (channel) => rm(folder(channel), { recursive: true, force: true }),
+    open: async (channel) => {
+      mkdirSync(folder(channel), { recursive: true });
+      const db = openDatabase(join(folder(channel), "gateway.sqlite"));
+      let pairing: string | null = null;
+      const transport = createBaileysTransport({
+        channel,
+        authDir: join(folder(channel), "auth"),
+        db,
+        logger: log,
+        onQr: (qr) => {
+          pairing = qr;
+        },
+      });
+      const gateway = createGateway({
+        transport,
+        db,
+        logger: log,
+        apiToken: config.GATEWAY_API_TOKEN,
+        eventSecret: config.GATEWAY_EVENT_SECRET,
+        eventsUrl: config.GATEWAY_EVENTS_URL,
+        qr: () => pairing,
+      });
+      return {
+        ...gateway,
+        async stop() {
+          await gateway.stop();
+          db.close();
+        },
+      };
     },
   });
-
-  const gateway = createGateway({
-    transport,
-    db,
-    logger: log,
-    apiToken: config.GATEWAY_API_TOKEN,
-    eventSecret: config.GATEWAY_EVENT_SECRET,
-    eventsUrl: config.GATEWAY_EVENTS_URL,
-    qr: () => pairing,
-    onSessionEnded,
-  });
-
-  return { db, gateway };
 }

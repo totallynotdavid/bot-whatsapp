@@ -44,6 +44,9 @@ export interface RemoteTransportOptions {
   readonly apiToken: string;
   readonly eventSecret: string;
   readonly channel?: string;
+  // The gateway is a host serving many sessions, and this client's channel
+  // names its session.
+  readonly hosted?: boolean;
   readonly logger: Logger;
   readonly fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
@@ -125,7 +128,8 @@ export class RemoteTransport implements Transport {
     const { sink } = this;
     if (!sink) return respond("not receiving", 503);
 
-    const { event } = decodeJson<EventEnvelope>(body);
+    const { event, channel } = decodeJson<EventEnvelope>(body);
+    if (channel !== this.channel) return respond("wrong channel", 400);
     // The account may have been linked after start() asked. Failing this event
     // makes the gateway deliver it again, so self is never left unknown.
     if (event.kind === "session" && event.state === "open") {
@@ -266,7 +270,10 @@ export class RemoteTransport implements Transport {
     signal?: AbortSignal
   ): Promise<Response> {
     const send = this.options.fetch ?? ((url, init) => fetch(url, init));
-    return send(new URL(path, this.options.url).href, {
+    const route = this.options.hosted
+      ? path.replace("/v1/", `/v1/sessions/${this.channel}/`)
+      : path;
+    return send(new URL(route, this.options.url).href, {
       method: body === undefined ? "GET" : "POST",
       headers: {
         authorization: `Bearer ${this.options.apiToken}`,

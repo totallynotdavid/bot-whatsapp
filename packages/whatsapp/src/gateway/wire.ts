@@ -6,6 +6,12 @@
 //                      POST /v1/send       SendCall -> SendOutcome
 //                      POST /v1/call       MethodCall -> CallResult
 //                      POST /v1/download   { media } -> the file's bytes
+//
+// A host serves many sessions. The same calls go to
+// /v1/sessions/<channel>/<call>, such as /v1/sessions/shop-1/send.
+//                      GET    /v1/sessions            -> GatewayStatus[]
+//                      POST   /v1/sessions { channel } -> GatewayStatus
+//                      DELETE /v1/sessions/<channel>   -> stops and forgets
 
 import { createHmac } from "node:crypto";
 import { sameText } from "../http";
@@ -28,6 +34,9 @@ const MIN_SECRET_LENGTH = 32;
 export interface EventEnvelope {
   // The same on every delivery of one event.
   readonly id: string;
+  // The session that produced the event. A gateway holds many sessions and
+  // posts them all to one events URL, and the signature covers this field.
+  readonly channel: string;
   readonly event: Inbound;
 }
 
