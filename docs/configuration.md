@@ -51,12 +51,14 @@ See [`apps/library/.env.example`](../apps/library/.env.example).
 
 See [`apps/gateway/.env.example`](../apps/gateway/.env.example).
 
-| Variable               | Default     | Description                                          |
-| ---------------------- | ----------- | ---------------------------------------------------- |
-| `GATEWAY_API_TOKEN`    | required    | Bearer token a client sends. At least 32 characters. |
-| `GATEWAY_EVENT_SECRET` | required    | Signs the events. At least 32 characters.            |
-| `GATEWAY_EVENTS_URL`   | required    | The client's webhook.                                |
-| `DATA_DIR`             | `./data`    | One folder per session: keys, events and sent keys.  |
-| `HTTP_HOST`            | `127.0.0.1` | Listen host.                                         |
-| `HTTP_PORT`            | `6100`      | Listen port.                                         |
-| `LOG_LEVEL`            | `info`      | `debug`, `info`, `warn`, or `error`.                 |
+| Variable               | Default     | Description                                              |
+| ---------------------- | ----------- | -------------------------------------------------------- |
+| `GATEWAY_API_TOKEN`    | required    | Bearer token a client sends. At least 32 characters.     |
+| `GATEWAY_EVENT_SECRET` | required    | Signs the events. At least 32 characters.                |
+| `GATEWAY_EVENTS_URL`   | required    | The client's webhook. Also the host of the login copies. |
+| `GATEWAY_ID`           | required    | This gateway's id, as the client registered it.          |
+| `AUTH_KEY`             | required    | Base64 of 32 bytes. Encrypts the login copies.           |
+| `DATA_DIR`             | `./data`    | One folder per session: keys, events and sent keys.      |
+| `HTTP_HOST`            | `127.0.0.1` | Listen host.                                             |
+| `HTTP_PORT`            | `6100`      | Listen port.                                             |
+| `LOG_LEVEL`            | `info`      | `debug`, `info`, `warn`, or `error`.                     |
