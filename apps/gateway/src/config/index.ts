@@ -16,6 +16,12 @@ const schema = z.object({
   GATEWAY_API_TOKEN: secret,
   GATEWAY_EVENT_SECRET: secret,
   GATEWAY_EVENTS_URL: z.url(),
+
+  // Names this gateway to the client, which places channels on gateways by id.
+  GATEWAY_ID: z.string().min(1),
+  // 32 random bytes, base64: openssl rand -base64 32. Encrypts the copy of each
+  // login kept at the client's origin. Whoever holds it can read the copies.
+  AUTH_KEY: z.string().min(1),
 });
 
 export type Config = z.infer<typeof schema>;

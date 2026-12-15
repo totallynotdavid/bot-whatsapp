@@ -2,6 +2,10 @@ import { createBaileysTransport } from "@risinghq/whatsapp/baileys";
 import {
   createGateway,
   createGatewayHost,
+  httpAuthStore,
+  importAuthKey,
+  keepAuthBackedUp,
+  restoreAuth,
   type GatewayHost,
 } from "@risinghq/whatsapp/gateway";
 import type { Logger } from "@risinghq/whatsapp/logger";
@@ -17,6 +21,12 @@ export function buildHost(config: Config, log: Logger): GatewayHost {
   const root = join(config.DATA_DIR, "sessions");
   mkdirSync(root, { recursive: true });
   const folder = (channel: string) => join(root, channel);
+  const authKey = importAuthKey(config.AUTH_KEY);
+  const authStore = httpAuthStore({
+    baseUrl: config.GATEWAY_EVENTS_URL,
+    token: config.GATEWAY_API_TOKEN,
+    gatewayId: config.GATEWAY_ID,
+  });
 
   return createGatewayHost({
     apiToken: config.GATEWAY_API_TOKEN,
@@ -28,6 +38,23 @@ export function buildHost(config: Config, log: Logger): GatewayHost {
     forget: (channel) => rm(folder(channel), { recursive: true, force: true }),
     open: async (channel) => {
       mkdirSync(folder(channel), { recursive: true });
+      const key = await authKey;
+      const restored = await restoreAuth({
+        channel,
+        dir: join(folder(channel), "auth"),
+        key,
+        store: authStore,
+      });
+      if (restored === "restored") log("info", "Login restored", { channel });
+      const backup = keepAuthBackedUp({
+        channel,
+        folder: folder(channel),
+        key,
+        store: authStore,
+        logger: log,
+        quietMs: 30_000,
+        maxWaitMs: 300_000,
+      });
       const db = openDatabase(join(folder(channel), "gateway.sqlite"));
       let pairing: string | null = null;
       const transport = createBaileysTransport({
@@ -52,6 +79,7 @@ export function buildHost(config: Config, log: Logger): GatewayHost {
         ...gateway,
         async stop() {
           await gateway.stop();
+          await backup.stop();
           db.close();
         },
       };

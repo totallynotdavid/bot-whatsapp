@@ -72,11 +72,29 @@ A channel is 1 to 40 characters of `a-z`, `0-9` and `-`.
 - A send carries a key. The gateway sends one key at most once and keeps it for
   at least seven days. A send cut off by a restart is reported as `ambiguous`.
 
+## Login copies
+
+The gateway keeps an encrypted copy of each session's `auth/` folder at
+`GATEWAY_EVENTS_URL/gateway/auth/<channel>`. It sends the copy with the bearer
+token and an `x-gateway-id` header set to `GATEWAY_ID`. AES-GCM seals the copy
+with `AUTH_KEY` and binds it to the channel id.
+
+- A copy is made after 30 seconds without a change, and at least every five
+  minutes while changes continue. Stopping a session takes a final copy.
+  `messages.sqlite` is left out.
+- When a session opens with no `creds.json`, the gateway restores the copy
+  first. With no copy it pairs afresh. If the store fails, the session does not
+  open, so a fresh pairing never replaces a good copy.
+- A logout that this process saw erases the copy.
+
+Losing `AUTH_KEY` makes every copy unreadable. Keep it outside the host.
+
 ## Data
 
 `DATA_DIR/sessions/<channel>/` holds one session (`auth/`) and its queues
-(`gateway.sqlite`). Losing it unlinks that account and drops its undelivered
-events. At start the gateway opens every session found there.
+(`gateway.sqlite`). Losing it drops its undelivered events, and unlinks the
+account unless a login copy exists. At start the gateway opens every session
+found there.
 
 A session whose account is logged out for good stops, and the others keep
 running. Deleting a session removes its data. The phone keeps the linked-device

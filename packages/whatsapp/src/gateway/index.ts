@@ -19,6 +19,7 @@ import {
 
 export * from "./wire";
 export * from "./host";
+export * from "./auth-backup";
 export type { Post } from "./spool";
 
 // A document may be 100 MB, which is a third larger as base64.
