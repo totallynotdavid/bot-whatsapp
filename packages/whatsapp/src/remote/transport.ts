@@ -224,6 +224,7 @@ export class RemoteTransport implements Transport {
 
   readonly groups: GroupAdmin = {
     isAdmin: (chat, user) => this.call("groups.isAdmin", chat, user),
+    members: (chat) => this.call("groups.members", chat),
     remove: (chat, user) => this.call("groups.remove", chat, user),
     self: () => this.self,
   };

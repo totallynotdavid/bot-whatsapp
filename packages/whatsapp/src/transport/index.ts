@@ -200,9 +200,15 @@ export interface Reactions {
   react(ref: MessageRef, emoji: string): Promise<void>;
 }
 
+export interface GroupMember {
+  readonly user: UserRef;
+  readonly isAdmin: boolean;
+}
+
 export interface GroupAdmin {
-  // Both reject for a chat that is not a group.
+  // All three reject for a chat that is not a group.
   isAdmin(chat: ChatRef, user: UserRef): Promise<boolean>;
+  members(chat: ChatRef): Promise<readonly GroupMember[]>;
   remove(chat: ChatRef, user: UserRef): Promise<void>;
   // Null before the session opens.
   self(): UserRef | null;
