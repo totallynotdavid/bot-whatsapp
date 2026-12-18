@@ -200,6 +200,14 @@ export class FakeTransport implements Transport {
     this.groupState.set(chat.id, { chat, name, members: [...members] });
   }
 
+  async reportTyping(
+    chat: ChatRef,
+    user: UserRef,
+    state: "composing" | "recording" | "paused"
+  ): Promise<void> {
+    await this.emit({ kind: "typing", chat, user, state });
+  }
+
   async reportContact(contact: Contact): Promise<void> {
     await this.emit({ kind: "contact", contact });
   }

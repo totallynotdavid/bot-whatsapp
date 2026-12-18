@@ -51,6 +51,7 @@ export interface SendCall {
 
 export const METHODS = {
   reactions: ["react"],
+  presence: ["compose", "watch"],
   groups: ["isAdmin", "members", "remove"],
   groupManagement: [
     "list",

@@ -20,6 +20,7 @@ import type {
   MessageEdits,
   MessageRef,
   Outgoing,
+  Presence,
   Reactions,
   SendOutcome,
   Transport,
@@ -60,6 +61,10 @@ import type {
 
 const GROUP_INFO_TTL_MS = 10 * 60_000;
 // The codes for "no picture set" and "hidden by the person's privacy settings".
+// Baileys reports "available" and "unavailable" too; only these show in a chat.
+const TYPING_STATES: Partial<
+  Record<string, "composing" | "recording" | "paused">
+> = { composing: "composing", recording: "recording", paused: "paused" };
 const NO_VISIBLE_PICTURE = new Set<unknown>([404, 401]);
 
 export interface BaileysTransportDeps {
@@ -84,6 +89,7 @@ export class BaileysTransport implements Transport {
     history: SocketListener<"messaging-history.set">;
     contacts: SocketListener<"contacts.upsert">;
     updates: SocketListener<"contacts.update">;
+    presence: SocketListener<"presence.update">;
   };
   private history = Promise.resolve();
   readonly groupManagement: GroupManagement;
@@ -113,11 +119,13 @@ export class BaileysTransport implements Transport {
       history: (event) => this.receiveHistory(event),
       contacts: (entries) => this.track(this.reportContacts(entries)),
       updates: (entries) => this.track(this.reportContacts(entries)),
+      presence: (update) => this.track(this.reportPresence(update)),
     };
     socket.ev.on("messages.upsert", this.listeners.upsert);
     socket.ev.on("messaging-history.set", this.listeners.history);
     socket.ev.on("contacts.upsert", this.listeners.contacts);
     socket.ev.on("contacts.update", this.listeners.updates);
+    socket.ev.on("presence.update", this.listeners.presence);
     connection.onState?.((state) => {
       void this.emit({ kind: "session", state });
     });
@@ -144,6 +152,7 @@ export class BaileysTransport implements Transport {
       ev.off("messaging-history.set", this.listeners.history);
       ev.off("contacts.upsert", this.listeners.contacts);
       ev.off("contacts.update", this.listeners.updates);
+      ev.off("presence.update", this.listeners.presence);
       this.listeners = undefined;
     }
     this.resends.stop();
@@ -213,6 +222,12 @@ export class BaileysTransport implements Transport {
         react: { text: emoji, key: this.original(ref).key },
       });
     },
+  };
+
+  readonly presence: Presence = {
+    compose: (chat, on) =>
+      this.deps.socket.sendPresenceUpdate(on ? "composing" : "paused", chat.id),
+    watch: (chat) => this.deps.socket.presenceSubscribe(chat.id),
   };
 
   readonly groups: GroupAdmin = {
@@ -312,6 +327,20 @@ export class BaileysTransport implements Transport {
         message: { conversation: "" },
       }
     );
+  }
+
+  private async reportPresence(
+    update: SocketEvents["presence.update"]
+  ): Promise<void> {
+    const chat = chatRef(this.channel, update.id);
+    for (const [jid, { lastKnownPresence }] of Object.entries(
+      update.presences
+    )) {
+      const state = TYPING_STATES[lastKnownPresence];
+      if (state) {
+        await this.emit({ kind: "typing", chat, user: userRef(jid), state });
+      }
+    }
   }
 
   private async emit(event: Inbound): Promise<void> {
