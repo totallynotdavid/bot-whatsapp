@@ -7,6 +7,7 @@ import {
 } from "@whiskeysockets/baileys";
 import mime from "mime-types";
 import type { FileInput, Outgoing, SendOutcome } from "../transport";
+import { toOggOpus } from "../media";
 import { NotConnectedError } from "./reconnecting-socket";
 
 const REFUSED_STATUSES: ReadonlySet<number> = new Set([401, 403, 404]);
@@ -68,7 +69,17 @@ export async function toContent(content: Outgoing): Promise<AnyMessageContent> {
         gifPlayback: content.gif || undefined,
       };
     case "audio":
-      return { audio: data, mimetype, ptt: content.voice || undefined };
+      // Phones play a voice note only as Ogg/Opus. A browser records WebM or
+      // MP4, so every other format is converted first.
+      if (content.voice) {
+        const ogg = mimetype?.startsWith("audio/ogg");
+        return {
+          audio: ogg ? data : await toOggOpus(data),
+          mimetype: "audio/ogg; codecs=opus",
+          ptt: true,
+        };
+      }
+      return { audio: data, mimetype };
     case "sticker":
       return { sticker: data };
     case "document":
