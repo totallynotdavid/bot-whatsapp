@@ -316,6 +316,15 @@ export function describeTransportContract(
       ]);
       const [admin, member] = users;
 
+      expect(
+        (await groups.members(chat)).map(({ user, isAdmin }) => [
+          user.id,
+          isAdmin,
+        ])
+      ).toEqual([
+        [admin!.id, true],
+        [member!.id, false],
+      ]);
       expect(await groups.isAdmin(chat, admin!)).toBe(true);
       expect(await groups.isAdmin(chat, member!)).toBe(false);
 

@@ -43,6 +43,7 @@ import {
   sourceOf,
   toMessage,
   userRef,
+  withPrivateId,
 } from "./inbound";
 import { buildQuotedMessage, extractContextInfo } from "./message-content";
 import type { MessageStore } from "./message-store";
@@ -218,6 +219,24 @@ export class BaileysTransport implements Transport {
     isAdmin: async (chat, user) => {
       const member = await this.member(await this.members(chat), user);
       return member?.admin === "admin" || member?.admin === "superadmin";
+    },
+    members: async (chat) => {
+      const participants = await this.members(chat);
+      return Promise.all(
+        participants.map(async (member) => ({
+          user: withPrivateId(
+            await resolveUser(
+              this.deps.socket,
+              member.id,
+              member.phoneNumber,
+              participants
+            ),
+            member.id,
+            member.lid
+          ),
+          isAdmin: member.admin === "admin" || member.admin === "superadmin",
+        }))
+      );
     },
     remove: async (chat, user) => {
       const member = await this.member(await this.members(chat), user);
