@@ -35,6 +35,7 @@ export class ReconnectingBaileysSocket implements BaileysSocket {
     "messaging-history.set": new Set(),
     "contacts.upsert": new Set(),
     "contacts.update": new Set(),
+    "presence.update": new Set(),
   };
 
   get user(): BaileysSocket["user"] {
@@ -62,6 +63,7 @@ export class ReconnectingBaileysSocket implements BaileysSocket {
     this.attach(next, "messaging-history.set");
     this.attach(next, "contacts.upsert");
     this.attach(next, "contacts.update");
+    this.attach(next, "presence.update");
   }
 
   private attach<E extends keyof SocketEvents>(
@@ -87,6 +89,14 @@ export class ReconnectingBaileysSocket implements BaileysSocket {
   private require(): BaileysSocket {
     if (!this.current) throw new NotConnectedError();
     return this.current;
+  }
+
+  sendPresenceUpdate(type: "composing" | "paused", jid: string): Promise<void> {
+    return this.require().sendPresenceUpdate(type, jid);
+  }
+
+  presenceSubscribe(jid: string): Promise<void> {
+    return this.require().presenceSubscribe(jid);
   }
 
   sendMessage(

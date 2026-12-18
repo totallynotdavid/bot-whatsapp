@@ -22,6 +22,7 @@ export interface SocketEvents {
     Partial<Pick<BaileysEventMap["messaging-history.set"], "contacts">>;
   "contacts.upsert": BaileysEventMap["contacts.upsert"];
   "contacts.update": BaileysEventMap["contacts.update"];
+  "presence.update": BaileysEventMap["presence.update"];
 }
 
 export type SocketListener<E extends keyof SocketEvents> = (
@@ -55,6 +56,8 @@ export interface BaileysSocket {
   ): Promise<string | undefined>;
   // Asks the sender's phone to upload expired media again.
   updateMediaMessage(message: WAMessage): Promise<WAMessage>;
+  sendPresenceUpdate(type: "composing" | "paused", jid: string): Promise<void>;
+  presenceSubscribe(jid: string): Promise<void>;
   groupMetadata(jid: string): Promise<GroupMetadata>;
   groupParticipantsUpdate(
     jid: string,

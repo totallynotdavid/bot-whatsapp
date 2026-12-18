@@ -119,6 +119,14 @@ export type Inbound =
     }
   // Carries only the fields the backend reported; keep what an earlier one said.
   | { readonly kind: "contact"; readonly contact: Contact }
+  // Someone is typing, or recording a voice note, in a chat. Not durable: a
+  // gateway delivers it once and drops it, since a late one would be wrong.
+  | {
+      readonly kind: "typing";
+      readonly chat: ChatRef;
+      readonly user: UserRef;
+      readonly state: "composing" | "recording" | "paused";
+    }
   // "ended" means the session is gone for good and the process must restart.
   | {
       readonly kind: "session";
@@ -275,6 +283,14 @@ export interface Contacts {
   pictureUrl?(user: UserRef): Promise<string | null>;
 }
 
+export interface Presence {
+  // Shows this account as typing in the chat, or stops showing it.
+  compose(chat: ChatRef, on: boolean): Promise<void>;
+  // Asks to hear when the person in a direct chat types. A subscription may
+  // lapse with the session, so ask again when a chat opens.
+  watch(chat: ChatRef): Promise<void>;
+}
+
 export interface Transport {
   readonly channel: string;
   // The content this backend can send. send() reports the rest as permanent.
@@ -301,6 +317,7 @@ export interface Transport {
 
   // Present only when the backend can do it.
   readonly reactions?: Reactions;
+  readonly presence?: Presence;
   readonly groups?: GroupAdmin;
   readonly groupManagement?: GroupManagement;
   readonly edits?: MessageEdits;

@@ -43,6 +43,8 @@ function lane(event: Inbound): string {
       return `contact:${event.contact.user.id}`;
     case "session":
       return "session";
+    case "typing":
+      return `chat:${event.chat.id}`;
   }
 }
 
@@ -91,6 +93,22 @@ export class Spool {
       )
       .run(id, lane(event), encodeJson(envelope), Date.now());
     void this.deliver();
+  }
+
+  // Posts an event once and keeps nothing. For events that are wrong when late.
+  notify(event: Inbound): void {
+    const { url, secret, post, channel } = this.options;
+    const body = encodeJson({
+      id: randomUUID(),
+      channel,
+      event,
+    } satisfies EventEnvelope);
+    void post(url, {
+      method: "POST",
+      headers: signedHeaders(secret, body),
+      body,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    }).catch(() => {});
   }
 
   counts(): { pending: number; dead: number } {

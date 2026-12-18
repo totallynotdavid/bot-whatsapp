@@ -194,6 +194,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       // What a previous run could not deliver goes first.
       void spool.deliver();
       await transport.start(async (event) => {
+        if (event.kind === "typing") return spool.notify(event);
         spool.add(event);
         if (event.kind !== "session") return;
         session = event.state;

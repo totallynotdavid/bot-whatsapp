@@ -26,6 +26,7 @@ import type {
   MessageEdits,
   MessageRef,
   Outgoing,
+  Presence,
   Reactions,
   SendOptions,
   SendOutcome,
@@ -220,6 +221,11 @@ export class RemoteTransport implements Transport {
 
   readonly reactions: Reactions = {
     react: (ref, emoji) => this.call("reactions.react", ref, emoji),
+  };
+
+  readonly presence: Presence = {
+    compose: (chat, on) => this.call("presence.compose", chat, on),
+    watch: (chat) => this.call("presence.watch", chat),
   };
 
   readonly groups: GroupAdmin = {

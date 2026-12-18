@@ -41,6 +41,43 @@ async function connect(ignored: readonly string[] = []) {
   };
 }
 
+describe("presence", () => {
+  test("reports who is typing in a chat and ignores plain availability", async () => {
+    const { socket, events } = await connect();
+
+    socket.emit("presence.update", {
+      id: GROUP,
+      presences: {
+        "51911111111@s.whatsapp.net": { lastKnownPresence: "composing" },
+        "51922222222@s.whatsapp.net": { lastKnownPresence: "available" },
+      },
+    });
+
+    expect(events).toEqual([
+      {
+        kind: "typing",
+        chat: CHAT,
+        user: user("51911111111"),
+        state: "composing",
+      },
+    ]);
+  });
+
+  test("shows our own typing and watches a chat", async () => {
+    const { socket, transport } = await connect();
+
+    await transport.presence?.compose(CHAT, true);
+    await transport.presence?.compose(CHAT, false);
+    await transport.presence?.watch(CHAT);
+
+    expect(socket.calls).toEqual([
+      ["sendPresenceUpdate", "composing", GROUP],
+      ["sendPresenceUpdate", "paused", GROUP],
+      ["presenceSubscribe", GROUP],
+    ]);
+  });
+});
+
 describe("group management", () => {
   test("changes only the settings it is given", async () => {
     const { socket, groups } = await connect();

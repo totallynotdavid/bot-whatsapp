@@ -255,6 +255,14 @@ export class FakeBaileysSocket extends EventEmitter implements BaileysSocket {
     this.calls.push(["updateProfilePicture", jid, image.toString()]);
   }
 
+  async sendPresenceUpdate(type: string, jid: string): Promise<void> {
+    this.calls.push(["sendPresenceUpdate", type, jid]);
+  }
+
+  async presenceSubscribe(jid: string): Promise<void> {
+    this.calls.push(["presenceSubscribe", jid]);
+  }
+
   async removeProfilePicture(jid: string): Promise<void> {
     this.calls.push(["removeProfilePicture", jid]);
   }
@@ -386,6 +394,10 @@ export class FakeRawSocket extends EventEmitter implements RawBaileysSocket {
   async sendMessage(): Promise<undefined> {
     return undefined;
   }
+
+  async sendPresenceUpdate(): Promise<void> {}
+
+  async presenceSubscribe(): Promise<void> {}
 
   async requestPlaceholderResend(): Promise<undefined> {
     return undefined;

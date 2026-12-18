@@ -98,6 +98,24 @@ describe("events from a gateway", () => {
       .toEqual(["one", "two"]);
   });
 
+  test("typing reaches the client and is not kept for retry", async () => {
+    const db = openDatabase(":memory:");
+    const { account, client } = createPair({ db });
+    const received: Inbound[] = [];
+    await client.start(async (event) => void received.push(event));
+    const chat = account.directChat("51911111111");
+
+    await account.reportTyping(
+      chat,
+      { id: "51911111111", phone: "51911111111" },
+      "composing"
+    );
+
+    await expect.poll(() => received.map((e) => e.kind)).toEqual(["typing"]);
+    const kept = db.prepare("SELECT COUNT(*) AS n FROM gateway_spool").get();
+    expect(Number(kept?.["n"])).toBe(0);
+  });
+
   test("the webhook rejects what the gateway did not sign", async () => {
     const { client } = createPair();
     const received: Inbound[] = [];
